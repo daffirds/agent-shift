@@ -61,7 +61,8 @@ workspace, and stores the token in the macOS Keychain, never in the config file.
 listed; add them to the app and reinstall it.
 
 **3 · Invite the bot** to every conversation an agent should watch: `/invite @agent-shift` in Slack.
-The bot only sees conversations it is a member of.
+In a channel where you may not invite people, add it from the channel's details → **Agents & apps**
+→ **Add apps** instead. The bot only sees conversations it is a member of.
 
 **4 · Create an agent** on the **Agents** page:
 

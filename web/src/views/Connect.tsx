@@ -63,7 +63,8 @@ function AppCard({ state }: { state: State }) {
             Under <b>OAuth &amp; Permissions</b>, copy the <b>Bot User OAuth Token</b> (<code>xoxb-…</code>) and paste it below.
           </li>
           <li>
-            Invite the bot to every conversation an agent should watch: <code>/invite @agent-shift</code> in Slack. It only sees conversations it is a member of.
+            Invite the bot to every conversation an agent should watch: <code>/invite @agent-shift</code> in Slack, or <b>Add apps</b> in the channel's details
+            where you may not invite. It only sees conversations it is a member of.
           </li>
         </ol>
         <div className="inline">
