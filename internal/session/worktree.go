@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/daffirds/agent-shift/internal/app"
-	"github.com/daffirds/agent-shift/internal/proc"
 )
 
 // createWorktree makes a detached git worktree of workdir's repository for one session,
@@ -39,7 +38,6 @@ func RemoveWorktree(ctx context.Context, repoDir, root string) error {
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	proc.HideWindow(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

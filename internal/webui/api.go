@@ -177,7 +177,7 @@ func (s *server) handleState(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 	as := autostart.Get()
-	st.Autostart.Supported = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+	st.Autostart.Supported = true
 	st.Autostart.Enabled, st.Autostart.Detail = as.Installed, as.Detail
 	st.Paths.Config, st.Paths.Log = app.ConfigPath(), app.LogPath()
 	st.Version = app.Version

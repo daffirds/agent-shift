@@ -1,33 +1,41 @@
-// Package proc wraps OS-specific process handling: hidden child processes on Windows,
-// process groups on macOS, killing whole process trees, and detaching the daemon.
+// Package proc starts child processes in their own process group, so a whole process tree
+// can be killed at once, and detaches the daemon.
 package proc
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"syscall"
 	"time"
 )
 
 // Group is a started child process whose whole tree can be killed at once.
 type Group struct {
 	Cmd *exec.Cmd
-	sys groupSys
 }
 
-// Start starts cmd as the root of a new process group (a Job Object on Windows),
-// without a console window.
+// Start starts cmd as the root of a new process group.
 func Start(cmd *exec.Cmd) (*Group, error) {
-	prepare(cmd)
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	g := &Group{Cmd: cmd}
-	g.attach()
-	return g, nil
+	return &Group{Cmd: cmd}, nil
 }
 
 // Kill terminates the process and all of its descendants.
-func (g *Group) Kill() { g.kill() }
+func (g *Group) Kill() {
+	if g.Cmd.Process == nil {
+		return
+	}
+	// Negative pid signals the whole process group created by Setpgid.
+	_ = syscall.Kill(-g.Cmd.Process.Pid, syscall.SIGKILL)
+	_ = g.Cmd.Process.Kill()
+}
 
 // Stop waits up to grace for the process to exit on its own (callers typically close stdin first),
 // then kills the tree.
@@ -36,14 +44,23 @@ func (g *Group) Stop(done <-chan struct{}, grace time.Duration) {
 	case <-done:
 	case <-time.After(grace):
 	}
-	g.kill()
+	g.Kill()
 }
 
 // StartDetached starts cmd so it outlives the current process and terminal (used by `agent-shift start`).
-func StartDetached(cmd *exec.Cmd) (*os.Process, error) { return startDetached(cmd) }
+func StartDetached(cmd *exec.Cmd) (*os.Process, error) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setsid = true
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return cmd.Process, nil
+}
 
 // Alive reports whether a process with this pid exists.
-func Alive(pid int) bool { return alive(pid) }
-
-// HideWindow configures a short-lived helper command (git, taskkill…) to run without a console window.
-func HideWindow(cmd *exec.Cmd) { hideWindow(cmd) }
+func Alive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}

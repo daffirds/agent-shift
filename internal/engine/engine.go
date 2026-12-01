@@ -11,12 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/daffirds/agent-shift/internal/proc"
 )
 
 // Spec describes how to start or resume a session.
@@ -103,7 +100,7 @@ type Effort struct {
 var ErrClosed = errors.New("session closed")
 
 // Find locates an engine CLI: the configured path, then PATH, then common install locations
-// (needed when the daemon runs from launchd / Task Scheduler with a minimal PATH).
+// (needed when the daemon runs from launchd with a minimal PATH).
 func Find(name, configured string) (string, error) {
 	if configured != "" {
 		if _, err := os.Stat(configured); err != nil {
@@ -118,26 +115,14 @@ func Find(name, configured string) (string, error) {
 		return p, nil
 	}
 	home, _ := os.UserHomeDir()
-	var candidates []string
-	if runtime.GOOS == "windows" {
-		local := os.Getenv("LOCALAPPDATA")
-		appdata := os.Getenv("APPDATA")
-		candidates = []string{
-			filepath.Join(home, ".local", "bin", name+".exe"),
-			filepath.Join(local, "Programs", "OpenAI", "Codex", "bin", name+".exe"),
-			filepath.Join(appdata, "npm", name+".cmd"),
-			filepath.Join(home, ".bun", "bin", name+".exe"),
-		}
-	} else {
-		candidates = []string{
-			filepath.Join(home, ".local", "bin", name),
-			filepath.Join(home, ".claude", "local", name),
-			"/opt/homebrew/bin/" + name,
-			"/usr/local/bin/" + name,
-			filepath.Join(home, ".npm-global", "bin", name),
-			filepath.Join(home, ".bun", "bin", name),
-			filepath.Join(home, ".volta", "bin", name),
-		}
+	candidates := []string{
+		filepath.Join(home, ".local", "bin", name),
+		filepath.Join(home, ".claude", "local", name),
+		"/opt/homebrew/bin/" + name,
+		"/usr/local/bin/" + name,
+		filepath.Join(home, ".npm-global", "bin", name),
+		filepath.Join(home, ".bun", "bin", name),
+		filepath.Join(home, ".volta", "bin", name),
 	}
 	for _, c := range candidates {
 		if st, err := os.Stat(c); err == nil && !st.IsDir() {
@@ -152,7 +137,6 @@ func Version(bin string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--version")
-	proc.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
@@ -176,7 +160,6 @@ func AuthStatus(name, bin string) (ok bool, detail string) {
 		args = []string{"login", "status"}
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
-	proc.HideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	text := strings.TrimSpace(string(out))
 	if name == "codex" {

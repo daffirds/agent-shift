@@ -151,7 +151,6 @@ func (Engine) Models(ctx context.Context, spec engine.Spec) ([]engine.Model, err
 	cmd.Stdin = strings.NewReader(`{"type":"control_request","request_id":"agentshift_models","request":{"subtype":"initialize"}}` + "\n")
 	var stderr engine.StderrTail
 	cmd.Stderr = &stderr
-	proc.HideWindow(cmd)
 	out, err := cmd.Output() // stdin ends after the request: claude answers it and exits
 	for _, line := range strings.Split(string(out), "\n") {
 		var m struct {
@@ -466,7 +465,6 @@ func helpText(bin string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--help")
-	proc.HideWindow(cmd)
 	out, _ := cmd.CombinedOutput()
 	helpCache.Store(bin, string(out))
 	return string(out)
