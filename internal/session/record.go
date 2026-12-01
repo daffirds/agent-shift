@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/daffirds/agent-shift/internal/app"
@@ -102,30 +101,6 @@ func LoadRecords() ([]*Record, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out, nil
-}
-
-// FindRecord resolves a full or unambiguous prefix session ID.
-func FindRecord(prefix string) (*Record, error) {
-	recs, err := LoadRecords()
-	if err != nil {
-		return nil, err
-	}
-	var hit *Record
-	for _, r := range recs {
-		if r.ID == prefix {
-			return r, nil
-		}
-		if strings.HasPrefix(r.ID, prefix) {
-			if hit != nil {
-				return nil, os.ErrExist
-			}
-			hit = r
-		}
-	}
-	if hit == nil {
-		return nil, os.ErrNotExist
-	}
-	return hit, nil
 }
 
 const idAlphabet = "abcdefghijkmnpqrstuvwxyz23456789"

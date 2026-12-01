@@ -11,4 +11,3 @@ func uninstall() error                       { return errUnsupported }
 func get() Status                            { return Status{} }
 func managed() bool                          { return false }
 func startManaged() error                    { return errUnsupported }
-func stopManaged() error                     { return nil }

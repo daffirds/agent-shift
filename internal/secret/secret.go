@@ -23,12 +23,9 @@ const service = app.Name
 // SlackToken names a workspace's user token. The name matches what earlier versions stored.
 func SlackToken(teamID string) string { return teamID + "/user_token" }
 
-// legacyAppToken is the Socket Mode app token earlier versions stored; it is no longer used.
-func legacyAppToken(teamID string) string { return teamID + "/app_token" }
-
 // DeleteWorkspace removes every secret of a workspace.
 func DeleteWorkspace(teamID string) error {
-	return errors.Join(Delete(SlackToken(teamID)), Delete(legacyAppToken(teamID)))
+	return Delete(SlackToken(teamID))
 }
 
 var mu sync.Mutex

@@ -25,6 +25,3 @@ func Managed() bool { return managed() }
 
 // Start asks the service manager to start the daemon (only when Managed).
 func Start() error { return startManaged() }
-
-// Stop asks the service manager to stop the daemon (only when Managed).
-func Stop() error { return stopManaged() }

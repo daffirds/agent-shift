@@ -227,26 +227,6 @@ func (m *Manager) end(s *Session) {
 	m.mu.Unlock()
 }
 
-// HandleEvent routes one Slack event. It may call the Slack API, so callers should
-// invoke it from a worker (one per workspace keeps per-thread ordering), not the socket loop.
-func (m *Manager) HandleEvent(ctx context.Context, ev *slack.Event) {
-	m.mu.Lock()
-	ws := m.ws[ev.TeamID]
-	m.mu.Unlock()
-	if ws == nil {
-		return
-	}
-	if ev.EventID != "" && !m.seen.addNew("ev/"+ev.EventID) {
-		return
-	}
-	switch {
-	case ev.Message != nil:
-		m.handleMessage(ctx, ws, ev.Message, nil)
-	case ev.Reaction != nil:
-		m.handleReaction(ctx, ws, ev.Reaction)
-	}
-}
-
 // isOwn reports whether a message was posted by agent-shift (as opposed to typed by the user).
 func (m *Manager) isOwn(ws *Workspace, msg *slack.Message) bool {
 	if msg.HasBlockID(slack.FooterBlockID) || m.ownMsgs.has(threadKey(ws.TeamID, msg.Channel, msg.TS)) {

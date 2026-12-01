@@ -115,7 +115,3 @@ func startManaged() error {
 	}
 	return nil
 }
-
-// stopManaged lets the caller stop the daemon through its control API; with
-// KeepAlive.SuccessfulExit=false launchd won't restart a clean exit.
-func stopManaged() error { return nil }

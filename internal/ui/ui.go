@@ -40,12 +40,6 @@ func Banner(text, subtitle string) {
 	lipgloss.Println()
 }
 
-// Step prints a numbered section heading.
-func Step(n, total int, text string) {
-	lipgloss.Println()
-	lipgloss.Println(title.Render(fmt.Sprintf("Step %d/%d", n, total)) + dim.Render(" · ") + bold.Render(text))
-}
-
 func Heading(text string) {
 	lipgloss.Println()
 	lipgloss.Println(title.Render(text))

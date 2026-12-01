@@ -54,4 +54,3 @@ func get() Status {
 
 func managed() bool       { return false }
 func startManaged() error { return errors.New("not supported") }
-func stopManaged() error  { return nil }

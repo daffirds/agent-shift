@@ -1,13 +1,6 @@
 package slack
 
-// Event is a normalized inbound Slack event, produced by polling. Exactly one of Message/Reaction is set.
-type Event struct {
-	TeamID   string
-	EventID  string
-	Message  *Message
-	Reaction *ReactionEvent
-}
-
+// ReactionEvent is a reaction the poller noticed on a message of a tracked thread.
 type ReactionEvent struct {
 	Added    bool
 	User     string
