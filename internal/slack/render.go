@@ -377,8 +377,9 @@ func (rd renderer) inline(elems []json.RawMessage) string {
 		}
 		switch e.Type {
 		case "text":
-			t := e.Text
-			if strings.TrimSpace(t) != "" {
+			// Markers go around the words only: "** bold**" is not bold in Markdown.
+			t := strings.TrimSpace(e.Text)
+			if t != "" {
 				if e.Style.Code {
 					t = "`" + t + "`"
 				}
@@ -391,6 +392,11 @@ func (rd renderer) inline(elems []json.RawMessage) string {
 				if e.Style.Strike {
 					t = "~~" + t + "~~"
 				}
+				lead := e.Text[:len(e.Text)-len(strings.TrimLeft(e.Text, " \t\n"))]
+				trail := e.Text[len(strings.TrimRight(e.Text, " \t\n")):]
+				t = lead + t + trail
+			} else {
+				t = e.Text
 			}
 			sb.WriteString(t)
 		case "link":
