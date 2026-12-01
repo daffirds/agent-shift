@@ -103,6 +103,42 @@ func TestPollerReadsWatchedConversationOnABudget(t *testing.T) {
 	}
 }
 
+func TestConversationWatchedLaterStartsNow(t *testing.T) {
+	old := slack.Message{Type: "message", User: "U2", Text: "posted before the agent existed", TS: ts(time.Now().Add(-30 * time.Minute))}
+	f := &fakeSlack{calls: map[string][]url.Values{}, history: []slack.Message{old}}
+	never := config.Trigger{Workspace: "T1", Contains: []string{"never matches"}}
+	a := config.Agent{Name: "a", Engine: "claude", Workdir: "/tmp", Trigger: never}
+	a.Trigger.Conversations = []config.Ref{{ID: "C1"}}
+	p, _ := newTestPoller(t, f, []config.Agent{a})
+	ctx := context.Background()
+	p.Tick(ctx)
+	if got := f.calls["conversations.history"][0].Get("oldest"); !slack.TSTime(got).Before(slack.TSTime(old.TS)) {
+		t.Fatalf("a conversation watched from the start should replay from the watermark, oldest=%s", got)
+	}
+
+	// An agent added while the daemon runs must not replay its conversation's history.
+	b := a
+	b.Name, b.Trigger.Conversations = "b", []config.Ref{{ID: "C2"}}
+	cfg := &config.Config{Agents: []config.Agent{a, b}}
+	cfg.Defaults()
+	added := time.Now()
+	p.m.SetConfig(cfg)
+	p.Tick(ctx)
+	calls := f.calls["conversations.history"]
+	var c2 url.Values
+	for _, c := range calls {
+		if c.Get("channel") == "C2" {
+			c2 = c
+		}
+	}
+	if c2 == nil {
+		t.Fatal("the new conversation was not read")
+	}
+	if got := slack.TSTime(c2.Get("oldest")); got.Before(added.Add(-time.Second)) {
+		t.Fatalf("a conversation watched later should start now, oldest=%s", got)
+	}
+}
+
 func TestPollThreadDiffsReactions(t *testing.T) {
 	now := time.Now()
 	parent := ts(now.Add(-time.Hour))

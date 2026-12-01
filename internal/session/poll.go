@@ -62,6 +62,7 @@ type Poller struct {
 
 	since   time.Time       // start of the window this poller answers for
 	handled map[string]bool // trigger messages of past sessions, so a replay never restarts one
+	synced  bool            // the first syncTargets has run
 
 	convs    map[string]*convCursor
 	threads  map[string]*threadCursor // channel/thread_ts
@@ -209,11 +210,19 @@ func (p *Poller) floor(now time.Time) time.Time {
 
 // syncTargets follows config and session changes: which conversations and threads to read.
 func (p *Poller) syncTargets(now time.Time) {
+	// Conversations watched from the start are read from `since`, so what was posted while the
+	// daemon was stopped is replayed. One watched later (an agent created, enabled or given a new
+	// conversation while the daemon runs) starts now: its history must not start sessions.
+	start := now
+	if !p.synced {
+		start = p.since
+	}
+	p.synced = true
 	want := map[string]bool{}
 	for _, id := range p.m.watched(p.team) {
 		want[id] = true
 		if p.convs[id] == nil {
-			p.convs[id] = &convCursor{latest: slack.FormatTS(p.since), covered: p.since}
+			p.convs[id] = &convCursor{latest: slack.FormatTS(start), covered: start}
 		}
 	}
 	for id := range p.convs {

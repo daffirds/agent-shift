@@ -118,6 +118,7 @@ Post a matching message and watch the thread.
   matching top-level messages start sessions, oldest first (the agent is told it is
   picking them up late and gets the thread's replies so far), and new replies in tracked threads are
   steered into their sessions. Nothing is handled twice. Reactions made while offline are not replayed.
+  An agent created or turned on while the daemon runs only sees messages posted from then on.
 - **Expiry** — after 7 days without activity the thread stops steering.
 - **Errors** — if the CLI can't start or a turn fails (e.g. usage limit), nothing is posted to Slack.
   `agent-shift sessions list` shows a session that couldn't start as failed, `agent-shift sessions show <id>`
