@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/daffirds/agent-shift/internal/config"
 	"github.com/daffirds/agent-shift/internal/slack"
 )
 
@@ -70,9 +69,6 @@ type Poller struct {
 	m    *Manager
 	team string
 	log  *slog.Logger
-	// ActiveSince maps agent names to when they were enabled: an agent only starts sessions
-	// for messages posted after that, i.e. what it would have seen live.
-	ActiveSince func() map[string]time.Time
 
 	since   time.Time       // start of the window this poller answers for
 	handled map[string]bool // trigger messages of past sessions, so a replay never restarts one
@@ -336,7 +332,6 @@ func (p *Poller) pollConversation(ctx context.Context, ws *Workspace, id string,
 	if err != nil {
 		return err
 	}
-	active := p.activeSince()
 	for i := range msgs {
 		msg := &msgs[i]
 		msg.Channel = id
@@ -344,12 +339,7 @@ func (p *Poller) pollConversation(ctx context.Context, ws *Workspace, id string,
 		if !msg.IsThreadReply() && p.handled[threadKey(p.team, id, msg.TS)] {
 			continue
 		}
-		posted := slack.TSTime(msg.TS)
-		eligible := func(a *config.Agent) bool {
-			t, ok := active[a.Name]
-			return ok && !t.After(posted)
-		}
-		p.count(p.m.handleMessage(ctx, ws, msg, eligible))
+		p.count(p.m.handleMessage(ctx, ws, msg))
 	}
 	c.covered = start
 	return nil
@@ -383,7 +373,7 @@ func (p *Poller) pollThread(ctx context.Context, ws *Workspace, t *threadCursor,
 		}
 		t.latest = maxTS(t.latest, msg.TS)
 		fresh = true
-		p.count(p.m.handleMessage(ctx, ws, msg, nil))
+		p.count(p.m.handleMessage(ctx, ws, msg))
 	}
 	if t.baseline {
 		for ts, set := range seenReacts {
@@ -465,13 +455,6 @@ func (p *Poller) count(r routed) {
 	case steered:
 		p.status.Replies++
 	}
-}
-
-func (p *Poller) activeSince() map[string]time.Time {
-	if p.ActiveSince == nil {
-		return nil
-	}
-	return p.ActiveSince()
 }
 
 // bucket is a token bucket refilled at perMin per minute, holding up to 10 s worth (min 2).

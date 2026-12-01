@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"os"
 	"sync"
 	"time"
@@ -23,31 +22,22 @@ const (
 	catchUpMargin = 2 * time.Minute
 )
 
-// syncState is state.json. Per workspace: until when Slack events were received (the
-// watermark). Per agent: since when it has been enabled, so a catch-up only replays what the
-// agent would have seen live; one added while the daemon was stopped starts fresh.
+// syncState is state.json: per workspace, until when Slack has been read (the watermark).
 type syncState struct {
 	mu     sync.Mutex
 	path   string
 	synced map[string]time.Time // team ID → watermark
-	agents map[string]time.Time // agent name → enabled since
 }
 
 type stateFile struct {
 	Synced map[string]time.Time `json:"synced"`
-	Agents map[string]time.Time `json:"agents"`
 }
 
 func loadState() *syncState {
-	s := &syncState{path: app.StatePath(), synced: map[string]time.Time{}, agents: map[string]time.Time{}}
+	s := &syncState{path: app.StatePath(), synced: map[string]time.Time{}}
 	var f stateFile
-	if data, err := os.ReadFile(s.path); err == nil && json.Unmarshal(data, &f) == nil {
-		if f.Synced != nil {
-			s.synced = f.Synced
-		}
-		if f.Agents != nil {
-			s.agents = f.Agents
-		}
+	if data, err := os.ReadFile(s.path); err == nil && json.Unmarshal(data, &f) == nil && f.Synced != nil {
+		s.synced = f.Synced
 	}
 	return s
 }
@@ -74,42 +64,8 @@ func (s *syncState) forget(team string) {
 	}
 }
 
-// trackAgents notes when each enabled agent was first seen, and forgets disabled or removed ones.
-func (s *syncState) trackAgents(cfg *config.Config) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := time.Now().Round(0)
-	enabled := map[string]bool{}
-	changed := false
-	for _, a := range cfg.Agents {
-		if a.Disabled {
-			continue
-		}
-		enabled[a.Name] = true
-		if _, ok := s.agents[a.Name]; !ok {
-			s.agents[a.Name] = now
-			changed = true
-		}
-	}
-	for name := range s.agents {
-		if !enabled[name] {
-			delete(s.agents, name)
-			changed = true
-		}
-	}
-	if changed {
-		_ = s.saveLocked()
-	}
-}
-
-func (s *syncState) agentsSince() map[string]time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return maps.Clone(s.agents)
-}
-
 func (s *syncState) saveLocked() error {
-	data, _ := json.MarshalIndent(stateFile{Synced: s.synced, Agents: s.agents}, "", "  ")
+	data, _ := json.MarshalIndent(stateFile{Synced: s.synced}, "", "  ")
 	return config.WriteFileAtomic(s.path, data, 0o600)
 }
 

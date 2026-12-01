@@ -227,8 +227,8 @@ const (
 )
 
 // handleMessage routes a message: a reply steers its thread's session, a top-level message may
-// start one. eligible, if set, limits which agents may start it (used by catch-up).
-func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.Message, eligible func(*config.Agent) bool) routed {
+// start one.
+func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.Message) routed {
 	if !msg.IsNewMessage() || systemUsers[msg.User] {
 		return ignored
 	}
@@ -272,7 +272,7 @@ func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.M
 	text := slack.Render(ctx, ws.Dir, msg)
 	for i := range cfg.Agents {
 		a := &cfg.Agents[i]
-		if a.Disabled || (eligible != nil && !eligible(a)) || !matchTrigger(&a.Trigger, ws, msg, text) {
+		if a.Disabled || !matchTrigger(&a.Trigger, ws, msg, text) {
 			continue
 		}
 		m.startSession(ctx, ws, a, msg, text)

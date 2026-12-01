@@ -94,7 +94,6 @@ func Run(ctx context.Context, log *slog.Logger) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	d := &daemon{ctx: ctx, log: log, mgr: mgr, marks: loadState(), started: time.Now(), token: randomHex(24), conns: map[string]*connection{}}
-	d.marks.trackAgents(cfg)
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp/", host)
@@ -197,7 +196,6 @@ func (d *daemon) connect(w config.Workspace, token, fp string) *connection {
 		since = since.Add(-catchUpMargin)
 	}
 	p := d.mgr.NewPoller(w.TeamID, since)
-	p.ActiveSince = d.marks.agentsSince
 	c.poller.Store(p)
 	log := d.log.With("workspace", w.Name)
 	log.Info("polling Slack", "since", since.Format(time.DateTime))
@@ -229,7 +227,6 @@ func (d *daemon) reload() (*ReloadResult, error) {
 		return nil, err
 	}
 	d.mgr.SetConfig(cfg)
-	d.marks.trackAgents(cfg)
 	d.reconcile(cfg)
 	d.log.Info("configuration reloaded", "agents", len(cfg.Agents), "workspaces", len(cfg.Workspaces))
 	return &ReloadResult{Warnings: cfg.Warnings()}, nil
