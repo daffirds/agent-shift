@@ -92,12 +92,11 @@ Post a matching message and watch the thread.
 - **Steer** — new replies and reactions in the thread go to the same session. If it is busy they are
   injected into the running turn (Claude: streamed input · Codex: `turn/steer`).
 - **Stop** — there is no stop button in Slack. Ask the agent in the thread ("stop", "hold off"); it
-  reaches the running turn like any other reply, and the agent is told to stop when asked. A 🛑 reaction
+  reaches the running turn like any other reply, and the agent treats replies as instructions. A 🛑 reaction
   is just a reaction the agent reads. From your terminal, `agent-shift sessions interrupt <id>` cuts
   the current turn off.
-- **Progress** — the agent is told that nobody sees its progress unless it shows it, and that
-  `slack_react` on the trigger message is the quiet way (e.g. 👀 when it starts something long, ✅
-  when done); it decides when that's worth it. `agent-shift sessions list` shows what is running.
+- **Progress** — agent-shift shows none in Slack; the agent shows what its prompt asks for (replies,
+  reactions). `agent-shift sessions list` shows what is running.
 - **Permissions** — every session runs with full permissions (Claude `bypassPermissions`, Codex
   `danger-full-access`), and Claude sessions can use your browser through Claude in Chrome.
 - **Idle** — after 30 minutes without activity the CLI process stops; the next thread message resumes

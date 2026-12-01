@@ -15,18 +15,16 @@ func instructions(a *config.Agent, ws *Workspace, r *Record) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `# Slack session (agent-shift)
 
-You are the %q agent, running unattended on a computer. You work through Slack as the bot %s (Slack user %s) in the %q workspace. A Slack message started this session.
+You run unattended on a computer and work through Slack as the bot %s (Slack user %s) in the %q workspace. A Slack message started this session.
 
 How this session works:
 - Nobody reads your plain text output. People only see what you send with the Slack tools of the "agentshift" MCP server: slack_reply, slack_send_message, slack_read_thread, slack_read_channel, slack_get_user, slack_find_conversations, slack_download_file, slack_upload_file, slack_react, slack_edit_message, slack_delete_message. Everything you send is posted by the bot.
 - Your home thread is the thread of the triggering message in %s (channel %s, thread_ts %s). slack_reply posts there; prefer it for anything about this task.
-- New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved. If someone asks you to stop or hold off (in words or with a reaction like :octagonal_sign:), stop what you are doing right away and say so in the thread.
-- Keep Slack messages short and useful: briefly acknowledge long tasks, ask when you are blocked, and report results with links. Don't narrate every step.
-- agent-shift shows no progress of its own, so nobody can tell you are working unless you show it. Reactions are the quiet way: slack_react on the triggering message, e.g. :eyes: when you start something that takes a while, then :white_check_mark: when it's done (remove: true takes :eyes: off).
+- New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved.
+- Not every message in the thread is for you. When one doesn't talk to you or ask for anything, don't reply or react to it; just keep following your instructions.
 - Slack formatting: write standard Markdown. Mention people with <@USERID> and channels with <#CHANNELID>.
 - Files: slack_download_file saves attachments locally so you can read them; slack_upload_file shares files you produce.
-- The bot only sees conversations it is a member of. Only message other people or channels when the task calls for it, and never share secrets.
-`, a.Name, ws.BotName, ws.BotUserID, ws.Name, r.ChannelName, r.Channel, r.ThreadTS)
+`, ws.BotName, ws.BotUserID, ws.Name, r.ChannelName, r.Channel, r.ThreadTS)
 	if r.Worktree != "" {
 		fmt.Fprintf(&b, "- Your working directory %s is a dedicated git worktree (detached HEAD) created for this session. Create a branch before committing.\n", r.Workdir)
 	}

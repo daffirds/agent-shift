@@ -133,8 +133,9 @@ More in [SETUP.md § How a session behaves](SETUP.md#4-how-a-session-behaves).
 
 There is no stop button. Every reply in the thread reaches the agent while it works: Claude Code gets
 it streamed into the running turn, Codex through `turn/steer`. So stopping is steering. Write "stop",
-or "hold off until Rina confirms", and the agent stops and says so in the thread. A 🛑 reaction is
-read the same way: it is a reaction the agent sees, not a switch agent-shift flips. Nothing in Slack
+or "hold off until Rina confirms": the agent treats replies as instructions from the people in the
+thread. A 🛑 reaction is read the same way: it is a reaction the agent sees, not a switch agent-shift
+flips. Nothing in Slack
 stops a turn on its own.
 
 From your terminal, `agent-shift sessions interrupt <id>` cuts the current turn off. The session
@@ -146,7 +147,8 @@ stays open, and the next reply in the thread continues it.
 Its instructions say:
 
 ```text
-New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved. If someone asks you to stop or hold off (in words or with a reaction like :octagonal_sign:), stop what you are doing right away and say so in the thread.
+New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved.
+Not every message in the thread is for you. When one doesn't talk to you or ask for anything, don't reply or react to it; just keep following your instructions.
 ```
 
 A reaction is delivered as a message like this one:
@@ -289,9 +291,9 @@ where it belongs:
 * **Keys stay in the keychain.** The Slack token lives in the OS keychain, never in the config file. The MCP and control endpoints listen on loopback only, behind
   random tokens. `ANTHROPIC_API_KEY` is removed from the Claude environment.
 
-What none of this can do is give the agent good judgement. The agent is told to message others only
-when the task calls for it, and never to share secrets. That is an instruction, not a guarantee. Keep `from` and `thread_from` as tight as the
-task allows, and give agents that change code a worktree.
+What none of this can do is give the agent good judgement; whatever its prompt says is an
+instruction, not a guarantee. Keep `from` and `thread_from` as tight as the task allows, and give
+agents that change code a worktree.
 
 ## Quick start
 
