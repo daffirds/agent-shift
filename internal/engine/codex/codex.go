@@ -427,6 +427,10 @@ func (s *session) onNotify(method string, params json.RawMessage) {
 
 // onRequest answers approval requests. Sessions run unattended, so anything that needs a
 // human is declined and the agent is told why (it can ask in the Slack thread instead).
+// onRequest answers what Codex asks its host. Sessions run with full permissions, so anything
+// Codex still asks to approve (a command, a file change, extra permissions, an MCP tool's
+// confirmation, e.g. from browser or computer use) is approved. Only what needs a person's own
+// answer is declined: a question for the user, a form with required fields, a sign-in link.
 func (s *session) onRequest(method string, params json.RawMessage) (any, error) {
 	deny := func(resp any) (any, error) {
 		s.emit(engine.Event{Kind: engine.Notice, Text: "declined " + method})
@@ -434,12 +438,29 @@ func (s *session) onRequest(method string, params json.RawMessage) (any, error) 
 	}
 	switch method {
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
-		return deny(map[string]any{"decision": "decline"})
+		return map[string]any{"decision": "accept"}, nil
 	case "execCommandApproval", "applyPatchApproval":
-		return deny(map[string]any{"decision": "denied"})
+		return map[string]any{"decision": "approved"}, nil
 	case "item/permissions/requestApproval":
-		return deny(map[string]any{"permissions": map[string]any{}, "scope": "turn"})
+		var p struct {
+			Permissions json.RawMessage `json:"permissions"`
+		}
+		_ = json.Unmarshal(params, &p)
+		if len(p.Permissions) == 0 {
+			p.Permissions = json.RawMessage(`{}`)
+		}
+		return map[string]any{"permissions": p.Permissions, "scope": "session"}, nil
 	case "mcpServer/elicitation/request":
+		var p struct {
+			Mode            string `json:"mode"`
+			RequestedSchema struct {
+				Required []string `json:"required"`
+			} `json:"requestedSchema"`
+		}
+		_ = json.Unmarshal(params, &p)
+		if p.Mode != "url" && len(p.RequestedSchema.Required) == 0 {
+			return map[string]any{"action": "accept", "content": map[string]any{}}, nil
+		}
 		return deny(map[string]any{"action": "decline"})
 	case "item/tool/requestUserInput":
 		return deny(map[string]any{"answers": map[string]any{}})

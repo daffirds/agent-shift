@@ -202,9 +202,11 @@ Messages are written in standard Markdown and sent as Slack markdown blocks.
 
 **Full permissions, and a browser.** Nobody is at the keyboard to approve anything, so every session
 runs with full permissions: Claude Code with `--permission-mode=bypassPermissions`, Codex with
-`approvalPolicy: never` and `sandbox: danger-full-access`. Claude Code also gets `--chrome`, so the
-agent can use your browser through Claude in Chrome, for example to check a UI change or take a
-screenshot.
+`approvalPolicy: never` and `sandbox: danger-full-access`, and anything Codex still asks to approve
+(extra permissions, an MCP tool's confirmation) is approved. Only what needs a person's own answer,
+such as a question for the user, is declined. Claude Code also gets `--chrome`, so the agent can use
+your browser through Claude in Chrome, for example to check a UI change or take a screenshot. Codex's
+own browser and computer use come from the ChatGPT desktop app and don't work in these sessions.
 
 **Worktrees.** With `worktree: true`, each session runs in its own
 `git worktree add --detach … HEAD` under `~/.agent-shift/worktrees/<id>`, so several tickets can be
@@ -233,7 +235,7 @@ Both engines are driven through the interfaces their own tools use, not by scrap
 | `sessions interrupt` | an `interrupt` control request | `turn/interrupt` |
 | Resume after idle or restart | `--resume=<session id>` | `thread/resume` |
 | Slack text | sent verbatim as `client_composed` input: no slash commands, no `@file` expansion | sent as `turn/start` / `turn/steer` input |
-| Permissions | `--permission-mode=bypassPermissions`, plus `--chrome` | `approvalPolicy: never`, `sandbox: danger-full-access` |
+| Permissions | `--permission-mode=bypassPermissions`, plus `--chrome` | `approvalPolicy: never`, `sandbox: danger-full-access`; any approval it still asks for is approved |
 | Environment | `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed, so your subscription login is used | `CODEX_SANDBOX*` markers inherited from a Codex shell are removed |
 | Process tree | A process group. Stopping a session stops everything it started | same |
 
