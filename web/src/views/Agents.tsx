@@ -430,16 +430,6 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
               </Field>
             </div>
           )}
-          <details>
-            <summary className="label" style={{ cursor: "pointer" }}>
-              Advanced
-            </summary>
-            <div style={{ marginTop: 10 }}>
-              <Field label="Message footer" hint={`Added to every Slack message it sends. Default: “Assisted by ${a.engine === "codex" ? "Codex" : "Claude"}”.`}>
-                <input value={a.footer ?? ""} onChange={(e) => set({ footer: e.target.value })} placeholder={`Assisted by ${a.engine === "codex" ? "Codex" : "Claude"}`} />
-              </Field>
-            </div>
-          </details>
         </div>
       </Card>
 

@@ -29,16 +29,15 @@ type Binding struct {
 	ThreadTS  string // the session's thread (the trigger message)
 	Workdir   string // relative upload paths resolve here
 	FilesDir  string // downloads are saved here
-	Footer    string
 	Log       *slog.Logger
 }
 
 func newServer(b *Binding) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: app.Name, Title: "Slack (via " + app.Name + ")", Version: app.Version},
-		&mcp.ServerOptions{Instructions: "Slack tools acting as the bot " + b.BotName + ". Messages are posted by the bot with a footer appended automatically."})
+		&mcp.ServerOptions{Instructions: "Slack tools acting as the bot " + b.BotName + "."})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_reply", Description: "Reply in the Slack thread this session belongs to. " +
-		"Write standard Markdown. Mention people with <@USERID>. The footer is added automatically."}, b.reply)
+		"Write standard Markdown. Mention people with <@USERID>."}, b.reply)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_send_message", Description: "Send a message to any conversation: a channel (#name or C…/G… ID), " +
 		"a person (@name, email or U… ID — opens a DM), or a group DM (comma-separated people). Optionally reply in a thread with thread_ts. " +
 		"Only message people/channels when the task requires it."}, b.send)
@@ -79,7 +78,7 @@ func (b *Binding) post(ctx context.Context, channel, threadTS, body string, broa
 	}
 	var last *slack.PostResult
 	for i, chunk := range slack.Split(body, slack.MaxMarkdown) {
-		fallback, blocks := slack.Compose(chunk, b.Footer)
+		fallback, blocks := slack.Compose(chunk)
 		res, err := b.api().PostMessage(ctx, slack.PostParams{
 			Channel: channel, ThreadTS: threadTS, Text: fallback, Blocks: blocks,
 			ReplyBroadcast: broadcast && i == 0 && threadTS != "",
@@ -346,9 +345,6 @@ func (b *Binding) upload(ctx context.Context, _ *mcp.CallToolRequest, in uploadI
 	}
 	defer f.Close()
 	comment := in.Comment
-	if b.Footer != "" {
-		comment = strings.TrimSpace(comment + "\n\n_" + b.Footer + "_")
-	}
 	file, err := b.api().UploadFile(ctx, slack.UploadParams{
 		Channel: ch, ThreadTS: thread, Filename: filepath.Base(path), Title: in.Title,
 		InitialComment: comment, Content: f, Size: st.Size(),
@@ -397,7 +393,7 @@ type editIn struct {
 }
 
 func (b *Binding) edit(ctx context.Context, _ *mcp.CallToolRequest, in editIn) (*mcp.CallToolResult, any, error) {
-	fallback, blocks := slack.Compose(in.Text, b.Footer)
+	fallback, blocks := slack.Compose(in.Text)
 	if err := b.api().UpdateMessage(ctx, in.Channel, in.TS, fallback, blocks); err != nil {
 		return nil, nil, err
 	}

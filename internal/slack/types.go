@@ -198,16 +198,3 @@ func (m *Message) SenderID() string {
 	}
 	return ""
 }
-
-// HasBlockID reports whether any top-level block carries the given block_id.
-func (m *Message) HasBlockID(id string) bool {
-	for _, raw := range m.Blocks {
-		var b struct {
-			BlockID string `json:"block_id"`
-		}
-		if json.Unmarshal(raw, &b) == nil && b.BlockID == id {
-			return true
-		}
-	}
-	return false
-}

@@ -21,7 +21,6 @@ export type Agent = {
   system_prompt?: string;
   trigger: Trigger;
   thread_from?: Ref[];
-  footer?: string;
 };
 
 export type Workspace = {

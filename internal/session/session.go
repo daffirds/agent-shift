@@ -342,7 +342,7 @@ func (s *Session) startProcess() (string, error) {
 	s.mcpPath = s.m.host.Register(&tools.Binding{
 		Dir: s.ws().Dir, BotUserID: s.ws().BotUserID, BotID: s.ws().BotID, BotName: s.ws().BotName,
 		Channel: rec.Channel, ThreadTS: rec.ThreadTS, Workdir: rec.Workdir, FilesDir: rec.FilesDir(),
-		Footer: a.FooterText(), Log: s.log,
+		Log: s.log,
 	})
 	if err := os.MkdirAll(rec.Dir(), 0o700); err == nil {
 		s.transcript, _ = os.OpenFile(rec.TranscriptPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)

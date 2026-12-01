@@ -73,8 +73,6 @@ type Agent struct {
 	Trigger      Trigger `yaml:"trigger" json:"trigger"`
 	// ThreadFrom limits who can steer the session from the thread. Empty means anyone in the thread.
 	ThreadFrom []Ref `yaml:"thread_from,omitempty" json:"thread_from,omitempty"`
-	// Footer is appended to every Slack message the agent sends. Default: "Assisted by Claude|Codex".
-	Footer string `yaml:"footer,omitempty" json:"footer,omitempty"`
 }
 
 // Trigger decides which parent-level Slack messages start a new session.
@@ -223,21 +221,6 @@ func (c *Config) RemoveWorkspace(teamID string) bool {
 	n := len(c.Workspaces)
 	c.Workspaces = slices.DeleteFunc(c.Workspaces, func(w Workspace) bool { return w.TeamID == teamID })
 	return len(c.Workspaces) != n
-}
-
-// EngineLabel is the human name of the agent's engine ("Claude" / "Codex").
-func (a *Agent) EngineLabel() string {
-	if a.Engine == EngineCodex {
-		return "Codex"
-	}
-	return "Claude"
-}
-
-func (a *Agent) FooterText() string {
-	if a.Footer != "" {
-		return a.Footer
-	}
-	return "Assisted by " + a.EngineLabel()
 }
 
 // Load reads the config file. A missing file yields an empty, defaulted config and fs.ErrNotExist.
