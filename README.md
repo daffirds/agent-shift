@@ -205,8 +205,10 @@ runs with full permissions: Claude Code with `--permission-mode=bypassPermission
 `approvalPolicy: never` and `sandbox: danger-full-access`, and anything Codex still asks to approve
 (extra permissions, an MCP tool's confirmation) is approved. Only what needs a person's own answer,
 such as a question for the user, is declined. Claude Code also gets `--chrome`, so the agent can use
-your browser through Claude in Chrome, for example to check a UI change or take a screenshot. Codex's
-own browser and computer use come from the ChatGPT desktop app and don't work in these sessions.
+your browser through Claude in Chrome, for example to check a UI change or take a screenshot. Codex can
+use your apps, Chrome included, through Computer Use (set up by the ChatGPT desktop app; approve each
+app for Computer Use once). Its separate browser-tab tool needs the ChatGPT app itself and isn't
+available in these sessions.
 
 **Worktrees.** With `worktree: true`, each session runs in its own
 `git worktree add --detach … HEAD` under `~/.agent-shift/worktrees/<id>`, so several tickets can be
