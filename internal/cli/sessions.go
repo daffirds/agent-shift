@@ -316,8 +316,6 @@ func stateLabel(s session.State) string {
 		return "● running"
 	case session.StateIdle:
 		return "○ idle"
-	case session.StateQueued:
-		return "◌ queued"
 	case session.StateSleeping:
 		return "◦ sleeping"
 	case session.StateFailed:

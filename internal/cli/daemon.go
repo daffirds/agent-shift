@@ -184,7 +184,7 @@ func statusCmd() *cobra.Command {
 			}
 			ui.Heading("Sessions")
 			total := 0
-			for _, s := range []session.State{session.StateRunning, session.StateIdle, session.StateQueued, session.StateSleeping, session.StateFailed} {
+			for _, s := range []session.State{session.StateRunning, session.StateIdle, session.StateSleeping, session.StateFailed} {
 				if n := st.Sessions[s]; n > 0 {
 					ui.Line("  %-9s %d", s, n)
 					total += n

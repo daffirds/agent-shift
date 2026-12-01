@@ -49,9 +49,6 @@ export function Settings({ state, refresh }: { state: State; refresh: () => Prom
       >
         <div className="card-body">
           <div className="grid2">
-            <Field label="Max sessions" hint="CLI processes running at once. Extra work waits in a queue.">
-              <input type="number" min={1} max={50} value={s.max_sessions} onChange={(e) => set({ max_sessions: Number(e.target.value) })} />
-            </Field>
             <Field label="Idle timeout" hint="Stop a session's CLI after this long without activity. The next reply resumes it.">
               <input value={s.idle_timeout} onChange={(e) => set({ idle_timeout: e.target.value })} />
             </Field>

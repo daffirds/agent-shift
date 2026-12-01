@@ -273,7 +273,7 @@ func (p *Poller) syncTargets(now time.Time) {
 			t = &threadCursor{channel: r.Channel, ts: r.ThreadTS, latest: slack.FormatTS(start), covered: start}
 			p.threads[key] = t
 		}
-		if r.State == StateRunning || r.State == StateQueued || now.Sub(r.LastActive) < hotFor {
+		if r.State == StateRunning || now.Sub(r.LastActive) < hotFor {
 			t.hotUntil = maxTime(t.hotUntil, now.Add(time.Second)) // working or recently active
 		}
 	}

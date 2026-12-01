@@ -26,7 +26,6 @@ type inbound struct {
 	reaction  *slack.ReactionEvent
 	target    *slack.Message // the reacted-to message, if already fetched
 	interrupt bool
-	evict     bool // another session needs a process slot: stop the CLI if idle
 	restarted bool // the daemon restarted while this session was working
 }
 
@@ -49,7 +48,6 @@ type Session struct {
 	proc       engine.Session
 	pending    []string // prompts not delivered yet because the CLI failed to start
 	mcpPath    string
-	slot       bool
 	busy       bool
 	stopping   bool // we asked the CLI to interrupt the current turn
 	transcript *os.File
@@ -180,7 +178,7 @@ func (s *Session) run() {
 			switch {
 			case s.ending.Load():
 				s.setState(StateEnded, "")
-			case st == StateRunning || st == StateQueued:
+			case st == StateRunning:
 				// Daemon shutdown mid-work: keep the state so the next start resumes the work.
 			case st != StateFailed:
 				s.setState(StateSleeping, "")
@@ -196,13 +194,6 @@ func (s *Session) run() {
 				default:
 					drained = true
 				}
-			}
-			if slices.ContainsFunc(batch, func(in inbound) bool { return in.evict }) && s.proc != nil && !s.busy {
-				s.log.Info("idle; stopping agent process to free a slot (resumes on next message)")
-				s.closeProcess()
-				events, exited = nil, nil
-				idle.Stop()
-				s.setState(StateSleeping, "")
 			}
 			prompts := s.prepare(batch)
 			if len(prompts) == 0 {
@@ -355,25 +346,9 @@ func (s *Session) onEvent(ev engine.Event, idle *time.Timer) {
 	}
 }
 
-// startProcess acquires a slot and launches (or resumes) the CLI. It returns a prefix for the
-// first prompt when the CLI conversation had to be rebuilt from Slack history.
+// startProcess launches (or resumes) the CLI. It returns a prefix for the first prompt when
+// the CLI conversation had to be rebuilt from Slack history.
 func (s *Session) startProcess() (string, error) {
-	if !s.m.limit.tryAcquire() {
-		// Idle CLI processes only wait for thread replies; suspend one (it resumes on demand)
-		// rather than make new work wait behind it.
-		if !s.m.evictIdle(s) {
-			s.setState(StateQueued, "")
-			s.log.Info("waiting for a free session slot", "max_sessions", s.m.cfg.Load().Daemon.MaxSessions)
-		}
-		granted, cancel := s.m.limit.wait()
-		select {
-		case <-granted:
-		case <-s.ctx.Done():
-			cancel()
-			return "", s.ctx.Err()
-		}
-	}
-	s.slot = true
 	if s.ws() == nil {
 		s.releaseProcess()
 		return "", fmt.Errorf("workspace %s is not connected", s.rec.TeamID)
@@ -452,10 +427,6 @@ func (s *Session) releaseProcess() {
 	if s.transcript != nil {
 		_ = s.transcript.Close()
 		s.transcript = nil
-	}
-	if s.slot {
-		s.slot = false
-		s.m.limit.release()
 	}
 }
 

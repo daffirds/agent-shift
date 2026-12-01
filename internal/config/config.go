@@ -46,8 +46,6 @@ type Config struct {
 }
 
 type Daemon struct {
-	// MaxSessions caps how many CLI processes run at the same time. Extra work waits in a queue.
-	MaxSessions int `yaml:"max_sessions,omitempty"`
 	// IdleTimeout stops a session's CLI process after this long without activity.
 	// The conversation is kept and resumed when the thread gets a new message.
 	IdleTimeout Duration `yaml:"idle_timeout,omitempty"`
@@ -208,9 +206,6 @@ func FormatDuration(d time.Duration) string {
 func (c *Config) Defaults() {
 	if c.Version == 0 {
 		c.Version = CurrentVersion
-	}
-	if c.Daemon.MaxSessions <= 0 {
-		c.Daemon.MaxSessions = 3
 	}
 	if c.Daemon.IdleTimeout <= 0 {
 		c.Daemon.IdleTimeout = Duration(30 * time.Minute)

@@ -5,7 +5,6 @@ import { Badge, Button, Spinner, ago } from "../ui";
 const tone: Record<SessionRecord["state"], "ok" | "warn" | "bad" | "accent" | undefined> = {
   running: "accent",
   idle: "ok",
-  queued: "warn",
   sleeping: undefined,
   failed: "bad",
   ended: undefined,

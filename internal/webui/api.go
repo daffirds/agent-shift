@@ -54,7 +54,6 @@ type engineState struct {
 }
 
 type settings struct {
-	MaxSessions int    `json:"max_sessions"`
 	IdleTimeout string `json:"idle_timeout"`
 	ThreadTTL   string `json:"thread_ttl"`
 	CatchUp     string `json:"catch_up"`
@@ -151,7 +150,6 @@ func (s *server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	st.Agents = nonNil(cfg.Agents)
 	st.Settings = settings{
-		MaxSessions: cfg.Daemon.MaxSessions,
 		IdleTimeout: config.FormatDuration(cfg.Daemon.IdleTimeout.Std()),
 		ThreadTTL:   config.FormatDuration(cfg.Daemon.ThreadTTL.Std()),
 		CatchUp:     config.FormatDuration(cfg.Daemon.CatchUpWindow()),
@@ -656,9 +654,6 @@ func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		return config.Duration(d)
 	}
-	if in.MaxSessions < 1 || in.MaxSessions > 50 {
-		problems = append(problems, "max sessions: 1–50")
-	}
 	idle := parse("idle timeout", in.IdleTimeout, false)
 	ttl := parse("thread TTL", in.ThreadTTL, false)
 	catch := parse("catch-up", in.CatchUp, true)
@@ -669,7 +664,7 @@ func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New(strings.Join(problems, "; ")))
 		return
 	}
-	cfg.Daemon.MaxSessions, cfg.Daemon.IdleTimeout, cfg.Daemon.ThreadTTL = in.MaxSessions, idle, ttl
+	cfg.Daemon.IdleTimeout, cfg.Daemon.ThreadTTL = idle, ttl
 	cfg.Daemon.CatchUp = &catch
 	cfg.Daemon.LogLevel = in.LogLevel
 	out, err := save(r.Context(), cfg)

@@ -68,7 +68,7 @@ function Shell() {
     );
 
   const sessions = state.daemon.status?.sessions ?? {};
-  const live = (sessions.running ?? 0) + (sessions.idle ?? 0) + (sessions.queued ?? 0);
+  const live = (sessions.running ?? 0) + (sessions.idle ?? 0);
 
   return (
     <>

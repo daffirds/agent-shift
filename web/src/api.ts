@@ -39,7 +39,6 @@ export type Workspace = {
 };
 
 export type Settings = {
-  max_sessions: number;
   idle_timeout: string;
   thread_ttl: string;
   catch_up: string;
@@ -121,7 +120,7 @@ export type SessionRecord = {
   from?: string;
   title?: string;
   workdir: string;
-  state: "queued" | "running" | "idle" | "sleeping" | "ended" | "failed";
+  state: "running" | "idle" | "sleeping" | "ended" | "failed";
   last_error?: string;
   turns: number;
   created_at: string;

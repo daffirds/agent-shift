@@ -18,7 +18,6 @@ import (
 type State string
 
 const (
-	StateQueued   State = "queued"   // waiting for a free slot (max_sessions)
 	StateRunning  State = "running"  // a turn is in progress
 	StateIdle     State = "idle"     // process alive, waiting for the next message
 	StateSleeping State = "sleeping" // process stopped; resumes on new thread activity

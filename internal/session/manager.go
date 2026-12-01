@@ -34,7 +34,6 @@ type Manager struct {
 	baseURL string
 	engines map[string]engine.Engine
 	cfg     atomic.Pointer[config.Config]
-	limit   limiter
 
 	ctx context.Context
 
@@ -76,7 +75,6 @@ func threadKey(team, channel, ts string) string { return team + "/" + channel + 
 // SetConfig applies a (re)loaded configuration.
 func (m *Manager) SetConfig(cfg *config.Config) {
 	m.cfg.Store(cfg)
-	m.limit.setMax(cfg.Daemon.MaxSessions)
 }
 
 func (m *Manager) Config() *config.Config { return m.cfg.Load() }
@@ -117,7 +115,7 @@ func (m *Manager) Start(ctx context.Context) error {
 			_ = r.save()
 			continue
 		}
-		wasWorking := r.State == StateRunning || r.State == StateQueued
+		wasWorking := r.State == StateRunning
 		if r.State != StateFailed {
 			r.State = StateSleeping
 		}
@@ -189,28 +187,6 @@ func (m *Manager) janitor(ctx context.Context) {
 			m.end(s)
 		}
 	}
-}
-
-// evictIdle asks the least recently active idle session (other than except) to stop its
-// CLI process, freeing a slot. It reports whether such a session was found.
-func (m *Manager) evictIdle(except *Session) bool {
-	m.mu.Lock()
-	var victim *Session
-	var oldest time.Time
-	for _, s := range m.sessions {
-		if s == except {
-			continue
-		}
-		if r := s.snapshot(); r.State == StateIdle && (victim == nil || r.LastActive.Before(oldest)) {
-			victim, oldest = s, r.LastActive
-		}
-	}
-	m.mu.Unlock()
-	if victim == nil {
-		return false
-	}
-	victim.deliver(inbound{evict: true})
-	return true
 }
 
 // end stops a session for good and forgets its thread.
@@ -359,7 +335,7 @@ func (m *Manager) startSession(ctx context.Context, ws *Workspace, a *config.Age
 		ID: newID(), Agent: a.Name, AgentConfig: *a, Engine: a.Engine,
 		TeamID: ws.TeamID, Channel: msg.Channel, ChannelName: convName, ThreadTS: msg.TS,
 		Permalink: permalink, From: ws.Dir.SenderName(ctx, msg), Title: slack.Excerpt(text, 80),
-		Workdir: a.Workdir, State: StateQueued, CreatedAt: now, LastActive: now, Known: []string{msg.TS},
+		Workdir: a.Workdir, State: StateRunning, CreatedAt: now, LastActive: now, Known: []string{msg.TS},
 	}
 	log := m.log.With("session", r.ID, "agent", a.Name)
 	var earlier []slack.Message
