@@ -39,7 +39,6 @@ type daemon struct {
 	marks   *syncState
 	started time.Time
 	token   string
-	stop    context.CancelFunc
 
 	mu    sync.Mutex
 	conns map[string]*connection
@@ -94,7 +93,7 @@ func Run(ctx context.Context, log *slog.Logger) error {
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	d := &daemon{ctx: ctx, log: log, mgr: mgr, marks: loadState(), started: time.Now(), token: randomHex(24), stop: stop, conns: map[string]*connection{}}
+	d := &daemon{ctx: ctx, log: log, mgr: mgr, marks: loadState(), started: time.Now(), token: randomHex(24), conns: map[string]*connection{}}
 	d.marks.trackAgents(cfg)
 
 	mux := http.NewServeMux()

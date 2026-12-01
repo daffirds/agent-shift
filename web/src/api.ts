@@ -96,7 +96,6 @@ export type State = {
   settings: Settings;
   engines: EngineState[];
   daemon: { running: boolean; pid?: number; status?: DaemonStatus; error?: string };
-  autostart: { supported: boolean; enabled: boolean; detail?: string };
   paths: { config: string; log: string };
   version: string;
   home: string;
@@ -193,6 +192,5 @@ export const api = {
   deleteAgent: (name: string) => call<SaveResult>("DELETE", `/api/agents/${encodeURIComponent(name)}`),
   saveSettings: (s: Settings) => call<SaveResult>("PUT", "/api/settings", s),
   daemon: (action: "start" | "stop" | "restart") => call<{ ok: boolean }>("POST", `/api/daemon/${action}`),
-  autostart: (enabled: boolean) => call<{ ok: boolean }>("PUT", "/api/autostart", { enabled }),
   sessions: () => call<SessionRecord[]>("GET", "/api/sessions"),
 };

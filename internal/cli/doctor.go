@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"runtime"
@@ -10,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/daffirds/agent-shift/internal/app"
-	"github.com/daffirds/agent-shift/internal/autostart"
 	"github.com/daffirds/agent-shift/internal/config"
 	"github.com/daffirds/agent-shift/internal/daemon"
 	"github.com/daffirds/agent-shift/internal/engine"
@@ -85,10 +83,8 @@ func doctorCmd() *cobra.Command {
 			} else {
 				ui.Warn("not running — %s", ui.Code("agent-shift start"))
 			}
-			if a := autostart.Get(); a.Installed {
-				ui.OK("starts at login (%s)", ui.Dim(a.Detail))
-			} else {
-				ui.Info("%s", ui.Dim("not set to start at login (agent-shift autostart enable)"))
+			if daemon.Installed() {
+				ui.Info("%s", ui.Dim("started by launchd, also at login ("+daemon.PlistPath()+")"))
 			}
 
 			lineBreak()
@@ -125,61 +121,4 @@ func checkCLIs(cfg *config.Config) int {
 		usable++
 	}
 	return usable
-}
-
-func autostartCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "autostart", Short: "Start the daemon automatically when you log in"}
-	cmd.AddCommand(
-		&cobra.Command{
-			Use: "enable", Short: "Start agent-shift at login",
-			RunE: func(cmd *cobra.Command, _ []string) error { return enableAutostart(cmd.Context()) },
-		},
-		&cobra.Command{
-			Use: "disable", Short: "Don't start agent-shift at login",
-			RunE: func(*cobra.Command, []string) error {
-				if err := autostart.Uninstall(); err != nil {
-					return err
-				}
-				ui.OK("Autostart disabled")
-				return nil
-			},
-		},
-		&cobra.Command{
-			Use: "status", Short: "Show autostart status",
-			Run: func(*cobra.Command, []string) {
-				if a := autostart.Get(); a.Installed {
-					ui.OK("Enabled: %s", a.Detail)
-				} else {
-					ui.Line("Disabled")
-				}
-			},
-		},
-	)
-	return cmd
-}
-
-func enableAutostart(ctx context.Context) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	running := false
-	if _, err := daemon.Connect(); err == nil {
-		running = true
-	}
-	if running && runtime.GOOS == "darwin" {
-		// launchd will own the daemon from now on.
-		if err := stopDaemon(ctx, true); err != nil {
-			return err
-		}
-	}
-	where, err := autostart.Install(exe, os.Getenv("PATH"))
-	if err != nil {
-		return err
-	}
-	ui.OK("agent-shift will start when you log in %s", ui.Dim("("+where+")"))
-	if runtime.GOOS == "darwin" || !running {
-		return startDaemon(ctx, false)
-	}
-	return nil
 }

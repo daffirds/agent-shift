@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { api, type Settings as S, type State } from "../api";
-import { Button, Card, Field, Switch, useToast } from "../ui";
+import { Button, Card, Field, useToast } from "../ui";
 
 export function Settings({ state, refresh }: { state: State; refresh: () => Promise<void> }) {
   const toast = useToast();
   const [s, setS] = useState<S>(state.settings);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [asBusy, setAsBusy] = useState(false);
   const dirty = JSON.stringify(s) !== JSON.stringify(state.settings);
   const set = (p: Partial<S>) => setS((x) => ({ ...x, ...p }));
 
@@ -22,19 +21,6 @@ export function Settings({ state, refresh }: { state: State; refresh: () => Prom
       setErr((e as Error).message);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const autostart = async (on: boolean) => {
-    setAsBusy(true);
-    try {
-      await api.autostart(on);
-      toast(on ? "agent-shift will start when you log in" : "Autostart disabled");
-      await refresh();
-    } catch (e) {
-      toast((e as Error).message, true);
-    } finally {
-      setAsBusy(false);
     }
   };
 
@@ -86,20 +72,6 @@ export function Settings({ state, refresh }: { state: State; refresh: () => Prom
           {err && <div className="notice bad">{err}</div>}
         </div>
       </Card>
-
-      {state.autostart.supported && (
-        <Card title="Start at login">
-          <div className="card-body">
-            <div className="toggle-row">
-              <Switch on={state.autostart.enabled} onChange={(v) => !asBusy && autostart(v)} label="Start at login" />
-              <div>
-                <div className="label">Start agent-shift automatically when you log in</div>
-                <div className="hint">{state.autostart.enabled ? state.autostart.detail : "A LaunchAgent on macOS, a per-user Run entry on Windows."}</div>
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
 
       <Card title="Files">
         <div className="card-body">

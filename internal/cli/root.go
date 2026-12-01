@@ -32,7 +32,7 @@ Get started with:  ` + app.Name + ` ui   (connect Slack, create agents)`,
 	root.AddCommand(
 		uiCmd(),
 		runCmd(), startCmd(), stopCmd(), restartCmd(), statusCmd(), logsCmd(), reloadCmd(),
-		slackCmd(), agentsCmd(), sessionsCmd(), autostartCmd(), doctorCmd(),
+		slackCmd(), agentsCmd(), sessionsCmd(), doctorCmd(),
 	)
 	if err := root.ExecuteContext(context.Background()); err != nil {
 		ui.Fail("%v", err)

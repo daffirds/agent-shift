@@ -12,7 +12,7 @@ import (
 	"github.com/daffirds/agent-shift/internal/session"
 )
 
-// routes registers the local control API used by the CLI (status, sessions, reload, stop).
+// routes registers the local control API used by the CLI and the UI (status, sessions, reload).
 func (d *daemon) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/status", d.auth(d.handleStatus))
 	mux.HandleFunc("GET /api/sessions", d.auth(func(w http.ResponseWriter, r *http.Request) {
@@ -31,10 +31,6 @@ func (d *daemon) routes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
-	}))
-	mux.HandleFunc("POST /api/shutdown", d.auth(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-		go func() { time.Sleep(100 * time.Millisecond); d.stop() }()
 	}))
 }
 

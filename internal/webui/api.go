@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/daffirds/agent-shift/internal/app"
-	"github.com/daffirds/agent-shift/internal/autostart"
 	"github.com/daffirds/agent-shift/internal/config"
 	"github.com/daffirds/agent-shift/internal/daemon"
 	"github.com/daffirds/agent-shift/internal/engine"
@@ -39,7 +37,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/agents/{name}", s.handleDeleteAgent)
 	mux.HandleFunc("PUT /api/settings", s.handleSettings)
 	mux.HandleFunc("POST /api/daemon/{action}", s.handleDaemon)
-	mux.HandleFunc("PUT /api/autostart", s.handleAutostart)
 	mux.HandleFunc("GET /api/sessions", s.handleSessions)
 }
 
@@ -80,11 +77,6 @@ type stateResp struct {
 		Status  *daemon.Status `json:"status,omitempty"`
 		Error   string         `json:"error,omitempty"`
 	} `json:"daemon"`
-	Autostart struct {
-		Supported bool   `json:"supported"`
-		Enabled   bool   `json:"enabled"`
-		Detail    string `json:"detail,omitempty"`
-	} `json:"autostart"`
 	Paths struct {
 		Config string `json:"config"`
 		Log    string `json:"log"`
@@ -176,9 +168,6 @@ func (s *server) handleState(w http.ResponseWriter, r *http.Request) {
 		}
 		cancel()
 	}
-	as := autostart.Get()
-	st.Autostart.Supported = true
-	st.Autostart.Enabled, st.Autostart.Detail = as.Installed, as.Detail
 	st.Paths.Config, st.Paths.Log = app.ConfigPath(), app.LogPath()
 	st.Version = app.Version
 	st.Home, _ = os.UserHomeDir()
@@ -711,50 +700,6 @@ func (s *server) handleDaemon(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *server) handleAutostart(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Enabled bool `json:"enabled"`
-	}
-	if err := readJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
-	if !in.Enabled {
-		if err := autostart.Uninstall(); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-		return
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	_, running := daemon.Connect()
-	isRunning := running == nil
-	if isRunning && runtime.GOOS == "darwin" { // launchd owns the daemon from now on
-		if _, err := daemon.Stop(ctx); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-	}
-	if _, err := autostart.Install(exe, os.Getenv("PATH")); err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	if runtime.GOOS == "darwin" || !isRunning {
-		if _, _, err := daemon.Start(ctx); err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

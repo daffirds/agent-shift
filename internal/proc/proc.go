@@ -1,10 +1,9 @@
 // Package proc starts child processes in their own process group, so a whole process tree
-// can be killed at once, and detaches the daemon.
+// can be killed at once.
 package proc
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -45,18 +44,6 @@ func (g *Group) Stop(done <-chan struct{}, grace time.Duration) {
 	case <-time.After(grace):
 	}
 	g.Kill()
-}
-
-// StartDetached starts cmd so it outlives the current process and terminal (used by `agent-shift start`).
-func StartDetached(cmd *exec.Cmd) (*os.Process, error) {
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{}
-	}
-	cmd.SysProcAttr.Setsid = true
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	return cmd.Process, nil
 }
 
 // Alive reports whether a process with this pid exists.

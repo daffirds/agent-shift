@@ -145,7 +145,3 @@ func (c *Client) Reload(ctx context.Context) (*ReloadResult, error) {
 	var r ReloadResult
 	return &r, c.do(ctx, http.MethodPost, "/api/reload", &r)
 }
-
-func (c *Client) Shutdown(ctx context.Context) error {
-	return c.do(ctx, http.MethodPost, "/api/shutdown", nil)
-}

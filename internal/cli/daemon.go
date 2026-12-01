@@ -14,14 +14,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/daffirds/agent-shift/internal/app"
-	"github.com/daffirds/agent-shift/internal/autostart"
 	"github.com/daffirds/agent-shift/internal/daemon"
 	"github.com/daffirds/agent-shift/internal/session"
 	"github.com/daffirds/agent-shift/internal/ui"
 )
 
 func runCmd() *cobra.Command {
-	var service, background bool
+	var service bool
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Run the daemon in the foreground (Ctrl+C to stop)",
@@ -30,7 +29,7 @@ func runCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			log, closer := daemon.NewLogger(cfg.Daemon.LogLevel, !service && !background)
+			log, closer := daemon.NewLogger(cfg.Daemon.LogLevel, !service)
 			defer closer.Close()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
@@ -44,10 +43,8 @@ func runCmd() *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&service, "service", false, "started by the OS service manager (logs to file only)")
-	cmd.Flags().BoolVar(&background, "background", false, "started by `agent-shift start` (logs to file only)")
+	cmd.Flags().BoolVar(&service, "service", false, "started by launchd (logs to file only)")
 	_ = cmd.Flags().MarkHidden("service")
-	_ = cmd.Flags().MarkHidden("background")
 	return cmd
 }
 
@@ -55,7 +52,7 @@ func startCmd() *cobra.Command {
 	var quiet bool
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "Start the daemon in the background",
+		Short: "Start the daemon in the background, now and at every login",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return startDaemon(cmd.Context(), quiet)
 		},
@@ -82,7 +79,7 @@ func startDaemon(ctx context.Context, quiet bool) error {
 func stopCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "stop",
-		Short: "Stop the background daemon (sessions are kept and resume later)",
+		Short: "Stop the background daemon, also at login (sessions are kept and resume later)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return stopDaemon(cmd.Context(), false)
 		},
@@ -147,9 +144,6 @@ func statusCmd() *cobra.Command {
 			c, err := daemon.Connect()
 			if err != nil {
 				ui.Fail("Daemon not running — start it with %s", ui.Code("agent-shift start"))
-				if a := autostart.Get(); a.Installed {
-					ui.Info("autostart is enabled (%s)", a.Detail)
-				}
 				return nil
 			}
 			st, err := c.Status(cmd.Context())
