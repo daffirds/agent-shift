@@ -24,7 +24,7 @@ deliver, or to switch off, while your computer is off.
 
 | | |
 |---|---|
-| OS | macOS or Windows |
+| OS | macOS |
 | Go | 1.26+ (only to build) |
 | Engines | [Claude Code](https://claude.com/claude-code) and/or [Codex CLI](https://developers.openai.com/codex/cli), installed and logged in (`claude auth login`, `codex login`) |
 | Slack | A workspace where you may create and install an app for yourself. Some workspaces require an admin to approve it. |
@@ -34,16 +34,8 @@ deliver, or to switch off, while your computer is off.
 
 ```sh
 git clone https://github.com/daffirds/agent-shift && cd agent-shift
-
-# macOS
-go build -o agent-shift ./cmd/agent-shift && mv agent-shift ~/.local/bin/        # or /usr/local/bin
-
-# Windows (PowerShell)
-go build -o agent-shift.exe ./cmd/agent-shift
-Move-Item agent-shift.exe $HOME\.local\bin\                               # any folder on your PATH
+go build -o ~/.local/bin/agent-shift ./cmd/agent-shift        # or any folder on your PATH
 ```
-
-Cross-compiling works from either OS, e.g. `GOOS=darwin GOARCH=arm64 go build -o dist/agent-shift ./cmd/agent-shift`.
 
 The configuration UI is a Vite app in `web/`. Its build is committed in `internal/webui/dist` and
 embedded in the binary, so `go build` is all you need. After changing the UI, rebuild it with
@@ -66,7 +58,7 @@ workspace, click **Create**, then **Install to Workspace** and allow it.
 
 **2 · Token.** In the app's **OAuth & Permissions** page, copy the **User OAuth Token** (`xoxp-…`)
 and paste it on the **Connect** page. agent-shift asks Slack who the token belongs to, adds the
-workspace, and stores the token in the macOS Keychain or Windows Credential Manager, never in the
+workspace, and stores the token in the macOS Keychain, never in the
 config file. Missing scopes are listed; add them to the app and reinstall it.
 
 **3 · Create an agent** on the **Agents** page:
@@ -80,13 +72,12 @@ config file. Missing scopes are listed; add them to the app and reinstall it.
 | Who can trigger | anyone · only me · specific people / bots / **workflows** (picked from recent senders, or typed IDs) |
 | Only messages containing… | optional keywords (case-insensitive, any matches) and/or a regex |
 | System prompt | what the agent should do |
-| Autonomy | **auto** (the engine's own safety reviewer approves actions), **full** (no approvals/sandbox — for unattended PRs), **read-only** |
 | Who can steer from the thread | anyone · only me · me and the trigger senders |
 | Git worktree per session | each session gets its own checkout, so several can work on one repo at once |
 | Model · reasoning effort | picked from the models your Claude Code / Codex login offers, then one of that model's effort levels (higher = thinks longer, slower, uses more of your plan). **Default** follows the CLI's own setting |
 
-**4 · Run.** **Start daemon** in the top bar starts it in the background; **Settings** can register
-it to start at login. Every save is applied to a running daemon right away.
+**4 · Run.** **Start daemon** in the top bar starts it in the background as a LaunchAgent, so it also
+starts at every login. Every save is applied to a running daemon right away.
 
 Post a matching message and watch the thread.
 
@@ -104,12 +95,12 @@ Post a matching message and watch the thread.
 - **Progress** — the agent is told that nobody sees its progress unless it shows it, and that
   `slack_react` on the trigger message is the quiet way (e.g. 👀 when it starts something long, ✅
   when done); it decides when that's worth it. `agent-shift sessions list` shows what is running.
-- **Idle** — after `idle_timeout` (default 30m) the CLI process stops; the next thread message resumes
+- **Permissions** — every session runs with full permissions (Claude `bypassPermissions`, Codex
+  `danger-full-access`), and Claude sessions can use your browser through Claude in Chrome.
+- **Idle** — after 30 minutes without activity the CLI process stops; the next thread message resumes
   the same conversation (`claude --resume` / Codex `thread/resume`).
-- **Slots** — at most `max_sessions` (default 3) CLI processes run at once. When a new session needs a
-  slot, the least recently active *idle* process is suspended first (it resumes on demand); only when
-  every slot is busy does new work wait (shown as queued in `agent-shift sessions list`).
-- **Restarts** — sessions survive daemon restarts; ones that were mid-task carry on automatically.
+- **Restarts** — sessions survive daemon restarts; one that was mid-turn continues with the next
+  reply in its thread.
 - **Polling** — one worker per workspace reads Slack within its rate limits:
   - threads with a session at work or recent activity ("hot") every ~4 s;
   - the agents' trigger conversations every ~5 s, slower when there are many (about 30 reads a minute
@@ -122,11 +113,11 @@ Post a matching message and watch the thread.
   So a reply in a live thread lands within seconds, and a reply to a weeks-old thread within about
   half a minute. On the computer this is a few small HTTPS requests per second at most.
 - **Offline catch-up** — polling resumes where it stopped. After the daemon was off (computer shut
-  down or asleep, network down) the first reads go back to the last watermark, up to `catch_up`
-  (default 3 days): matching top-level messages start sessions, oldest first (the agent is told it is
+  down or asleep, network down) the first reads go back to the last watermark, up to 3 days:
+  matching top-level messages start sessions, oldest first (the agent is told it is
   picking them up late and gets the thread's replies so far), and new replies in tracked threads are
   steered into their sessions. Nothing is handled twice. Reactions made while offline are not replayed.
-- **Expiry** — after `thread_ttl` (default 7 days) without activity the thread stops steering.
+- **Expiry** — after 7 days without activity the thread stops steering.
 - **Errors** — if the CLI can't start or a turn fails (e.g. usage limit), nothing is posted to Slack.
   `agent-shift sessions list` shows a session that couldn't start as failed, `agent-shift sessions show <id>`
   gives the last error, and the log has the details. The next reply in the thread retries.
@@ -159,26 +150,21 @@ Messages are written in standard Markdown and rendered with Slack's markdown blo
 
 ```text
 agent-shift ui                       configuration UI in your browser (alias: setup)
-agent-shift start | stop | restart   background daemon (no console window on Windows)
+agent-shift start | stop | restart   background daemon (a LaunchAgent: start also means at login)
 agent-shift run                      run in the foreground with live logs (Ctrl+C to stop)
 agent-shift status                   daemon, Slack connections, agents, sessions
 agent-shift logs -f                  follow the daemon log
 agent-shift reload                   apply config.yaml edits to the running daemon
-
-agent-shift agents list | show <name> | remove <name> | enable/disable <name>
-agent-shift agents models [claude|codex]   models and effort levels your CLIs offer
-agent-shift slack list | remove <workspace> | find <name>
+agent-shift models [claude|codex]    models and effort levels your CLIs offer
 agent-shift sessions list [-a] | show <id> | logs <id> | interrupt <id> | stop <id> | prune
-agent-shift autostart enable | disable | status
 agent-shift doctor                   check everything
 ```
 
 - Session IDs can be shortened to any unique prefix.
-- Commands that change the config reload a running daemon automatically. Agents are created and
-  edited in `agent-shift ui` or in `config.yaml`.
+- Agents and workspaces are created and edited in `agent-shift ui`, or in `config.yaml` followed by
+  `agent-shift reload`.
 - `agent-shift sessions logs <id>` shows what a session received and did (prompts, replies, tool calls);
   add `--raw -f` to follow the raw CLI protocol.
-- `agent-shift slack find <text>` prints channel/DM/person IDs for hand-editing `config.yaml`.
 
 ## 6. Configuration file
 
@@ -187,19 +173,11 @@ edit it by hand; run `agent-shift reload` afterwards.
 
 ```yaml
 version: 1
-daemon:
-  max_sessions: 3        # CLI processes running at once (idle ones are suspended first)
-  idle_timeout: 30m      # stop an idle CLI process (resumes on the next message)
-  thread_ttl: 7d         # stop listening to a thread after this long without activity
-  catch_up: 3d           # replay messages missed while offline, at most this far back (off = never)
-  log_level: info        # debug | info | warn | error
 engines:                 # optional
   claude:
     path: ""             # default: PATH and the usual install locations
-    args: []             # extra flags for every Claude session
-    env: {}              # extra env vars (ANTHROPIC_API_KEY is removed unless set here)
   codex:
-    args: []
+    path: ""
 workspaces:              # written by `agent-shift ui`
   - team_id: T0123ABCD
     name: Acme
@@ -211,10 +189,9 @@ agents:
     engine: claude       # claude | codex
     model: ""            # optional, e.g. opus / sonnet (claude) or gpt-6.1-sol (codex); empty = CLI default
     effort: ""           # optional reasoning effort, e.g. low | medium | high | xhigh | max; empty = model default
-                         # `agent-shift agents models` lists what your CLIs accept
+                         # `agent-shift models` lists what your CLIs accept
     workdir: /Users/ana/code/payments
     worktree: true       # one git worktree per session
-    autonomy: full       # auto | full | readonly
     system_prompt: |
       You triage support tickets for the payments service...
     trigger:
@@ -229,7 +206,6 @@ agents:
       regex: ""                  # optional, must also match
     thread_from: []      # optional: who may steer from the thread (empty = anyone)
     footer: ""           # default "Assisted by Claude" / "Assisted by Codex"
-    extra_args: []       # claude: extra flags · codex: extra key=value config overrides
 ```
 
 ## 7. Example: tickets from a Slack workflow → pull requests
@@ -242,7 +218,7 @@ agents:
 3. In `agent-shift ui` → **Agents** → **New agent**:
    - conversation `#tickets`; **Who can trigger** → *Specific senders* → pick the workflow (listed as
      `workflow`, e.g. `B0789IJKL`),
-   - workdir = your repo, **worktree** on, autonomy **full** (git push / `gh pr create` without prompts),
+   - workdir = your repo, **worktree** on,
    - a system prompt such as:
 
      > Each message is a ticket from our intake workflow. Acknowledge it in the thread, reproduce the
@@ -267,22 +243,22 @@ and "stop" in the thread stops it. `agent-shift sessions prune` later removes wo
   worktrees/<id>/                 git worktrees (when enabled)
 ```
 
-## 9. Platform notes
+## 9. Running in the background
 
-- **Windows** — `agent-shift start` runs the daemon without a console window; each session's CLI runs in
-  its own job object, so stopping a session (or the daemon dying) also stops everything it spawned.
-  `agent-shift autostart enable` adds a per-user *Run* entry.
-- **macOS** — `agent-shift autostart enable` installs a LaunchAgent (`~/Library/LaunchAgents`) that keeps
-  the daemon running in your login session (needed for the Keychain). It records your current `PATH`
-  so `claude` / `codex` are found; re-run it if you move them, or set `engines.<name>.path`.
+`agent-shift start` installs a LaunchAgent (`~/Library/LaunchAgents/com.github.daffirds.agent-shift.plist`)
+and loads it: launchd runs the daemon in your login session (needed for the Keychain), restarts it if
+it crashes, and starts it again at every login. `agent-shift stop` unloads and removes it. The
+LaunchAgent records the `PATH` of the shell that ran `start`, so `claude` / `codex` are found; run
+`agent-shift restart` from a shell after moving them, or set `engines.<name>.path`. Each session's CLI
+runs in its own process group, so stopping a session (or the daemon) also stops everything it spawned.
 
 ## 10. Security notes
 
-- The agent writes **as you**. Keep `autonomy`, `from` and `thread_from` as tight as the task allows;
-  anyone who can post in the thread can steer the session unless `thread_from` is set.
+- The agent writes **as you**. Keep `from` and `thread_from` as tight as the task allows; anyone who
+  can post in the thread can steer the session unless `thread_from` is set.
 - Slack text is handed to Claude verbatim (no slash commands, no `@file` expansion).
-- `full` autonomy runs Claude with `bypassPermissions` and Codex with `danger-full-access` — use it for
-  repos and machines where that is acceptable.
+- Every session runs Claude with `bypassPermissions` (and Claude in Chrome) and Codex with
+  `danger-full-access`: point agents only at repos and a machine where that is acceptable.
 - The local MCP/control endpoints and the configuration UI listen on `127.0.0.1` only and require
   per-session / per-daemon / per-run random tokens. The UI also refuses other hosts and origins.
 - Your Slack user token lives in the OS keychain. Anyone with it can act as you in Slack within its
@@ -293,8 +269,8 @@ and "stop" in the thread stops it. `agent-shift sessions prune` later removes wo
 - `agent-shift doctor` checks the CLIs and their logins, each Slack token and its
   scopes, the config and the daemon.
 - `agent-shift logs -f` shows what the daemon does; `agent-shift sessions logs <id>` what a session did.
-- **Nothing happens on a message** — is it top-level (not in a thread)? Does it match the trigger
-  (`agent-shift agents show <name>`)? Are you a member of the channel? Is the daemon running?
+- **Nothing happens on a message** — is it top-level (not in a thread)? Does it match the agent's
+  trigger on the **Agents** page? Are you a member of the channel? Is the daemon running?
 - **"missing scopes"** — the token lacks scopes agent-shift needs (listed in
   `internal/slack/scopes.go`). Add them under the app's **OAuth & Permissions**, reinstall the app,
   and paste the new token with **Replace token**.
@@ -302,6 +278,6 @@ and "stop" in the thread stops it. `agent-shift sessions prune` later removes wo
   `search:read`). Quiet threads are then only re-read in turn, so replies to old threads take longer.
 - **Removed reactions** are not passed on; added ones are, for threads being read.
 - **Computer was off or asleep** — missed messages are replayed when the daemon is back (see
-  *Offline catch-up*); `agent-shift status` shows when a workspace is still catching up. Anything older than `catch_up` is
-  skipped, and the very first start replays nothing. Enable `agent-shift autostart` so the daemon is
-  back as soon as you log in.
+  *Offline catch-up*); `agent-shift status` shows when a workspace is still catching up. Anything older than 3 days is
+  skipped, and the very first start replays nothing. The LaunchAgent brings the daemon back as soon
+  as you log in.
