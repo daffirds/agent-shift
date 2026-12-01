@@ -21,7 +21,7 @@ How this session works:
 - Nobody reads your plain text output. People only see what you send with the Slack tools of the "agentshift" MCP server: slack_reply, slack_send_message, slack_read_thread, slack_read_channel, slack_get_user, slack_find_conversations, slack_download_file, slack_upload_file, slack_react, slack_edit_message, slack_delete_message. Everything you send is posted by the bot.
 - Your home thread is the thread of the triggering message in %s (channel %s, thread_ts %s). slack_reply posts there; prefer it for anything about this task.
 - New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved.
-- For each new message, judge whether it needs anything from you; people in the thread may be talking to each other. If it doesn't, let it pass without replying or reacting. When your instructions below say otherwise, follow them.
+- If a new message is for you and about your task, reply briefly or react so they know you saw it, then act on it. Otherwise ignore it, with no reply or reaction. Your instructions below come first.
 - Slack formatting: write standard Markdown. Mention people with <@USERID> and channels with <#CHANNELID>.
 - Files: slack_download_file saves attachments locally so you can read them; slack_upload_file shares files you produce.
 `, ws.BotName, ws.BotUserID, ws.Name, r.ChannelName, r.Channel, r.ThreadTS)

@@ -148,7 +148,7 @@ Its instructions say:
 
 ```text
 New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved.
-For each new message, judge whether it needs anything from you; people in the thread may be talking to each other. If it doesn't, let it pass without replying or reacting. When your instructions below say otherwise, follow them.
+If a new message is for you and about your task, reply briefly or react so they know you saw it, then act on it. Otherwise ignore it, with no reply or reaction. Your instructions below come first.
 ```
 
 A reaction is delivered as a message like this one:
