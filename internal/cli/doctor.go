@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"github.com/daffirds/agent-shift/internal/config"
 	"github.com/daffirds/agent-shift/internal/daemon"
 	"github.com/daffirds/agent-shift/internal/engine"
+	"github.com/daffirds/agent-shift/internal/link"
 	"github.com/daffirds/agent-shift/internal/ui"
 )
 
@@ -121,4 +123,21 @@ func checkCLIs(cfg *config.Config) int {
 		usable++
 	}
 	return usable
+}
+
+// checkWorkspace verifies that the workspace's stored token still acts as the same Slack
+// user, and returns the scopes it lacks.
+func checkWorkspace(ctx context.Context, w *config.Workspace) ([]string, error) {
+	token, err := link.Token(w.TeamID)
+	if err != nil {
+		return nil, err
+	}
+	id, err := link.Identify(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	if id.Workspace.TeamID != w.TeamID || id.Workspace.UserID != w.UserID {
+		return nil, fmt.Errorf("the stored token now acts as %s in %s; reconnect in `agent-shift ui`", id.Workspace.UserName, id.Workspace.Name)
+	}
+	return id.MissingScopes, nil
 }

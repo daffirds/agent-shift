@@ -62,7 +62,7 @@ type Agent struct {
 	Disabled bool   `yaml:"disabled,omitempty" json:"disabled,omitempty"`
 	Engine   string `yaml:"engine" json:"engine"`
 	// Model and Effort (reasoning effort) choose from what the engine's CLI offers
-	// (`agent-shift agents models`). Empty uses the CLI's own default.
+	// (`agent-shift models`). Empty uses the CLI's own default.
 	Model  string `yaml:"model,omitempty" json:"model,omitempty"`
 	Effort string `yaml:"effort,omitempty" json:"effort,omitempty"`
 	// Workdir is where the CLI session runs.

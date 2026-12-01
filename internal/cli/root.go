@@ -4,14 +4,12 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
 
 	"github.com/daffirds/agent-shift/internal/app"
 	"github.com/daffirds/agent-shift/internal/config"
-	"github.com/daffirds/agent-shift/internal/daemon"
 	"github.com/daffirds/agent-shift/internal/ui"
 )
 
@@ -32,7 +30,7 @@ Get started with:  ` + app.Name + ` ui   (connect Slack, create agents)`,
 	root.AddCommand(
 		uiCmd(),
 		runCmd(), startCmd(), stopCmd(), restartCmd(), statusCmd(), logsCmd(), reloadCmd(),
-		slackCmd(), agentsCmd(), sessionsCmd(), doctorCmd(),
+		modelsCmd(), sessionsCmd(), doctorCmd(),
 	)
 	if err := root.ExecuteContext(context.Background()); err != nil {
 		ui.Fail("%v", err)
@@ -48,31 +46,4 @@ func loadConfig() (*config.Config, error) {
 		return nil, err
 	}
 	return cfg, nil
-}
-
-// saveConfig validates, writes, and asks a running daemon to pick up the change.
-func saveConfig(ctx context.Context, cfg *config.Config) error {
-	if err := cfg.Validate(); err != nil {
-		return err
-	}
-	if err := app.EnsureHome(); err != nil {
-		return err
-	}
-	if err := cfg.Save(); err != nil {
-		return err
-	}
-	ui.OK("Saved %s", ui.Dim(app.ConfigPath()))
-	c, err := daemon.Connect()
-	if err != nil {
-		return nil
-	}
-	res, err := c.Reload(ctx)
-	if err != nil {
-		return fmt.Errorf("daemon rejected the new config: %w", err)
-	}
-	ui.OK("Daemon reloaded")
-	for _, w := range res.Warnings {
-		ui.Warn("%s", w)
-	}
-	return nil
 }
