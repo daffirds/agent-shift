@@ -82,7 +82,7 @@ lists, from a sender the trigger lists, so it started session `k7mfa2qe`. agent-
 git worktree of `payments`, started `claude -p` there with the agent's prompt appended to Claude
 Code's system prompt, and gave it the message. Budi's reply did not wait behind the running turn; it
 went into the turn itself. Every post, reaction and link in the thread came from a tool call the agent
-made, and agent-shift posted nothing of its own. The session is `idle` now, so its CLI process is
+made; agent-shift itself only added its :eyes: to the ticket and to Budi's reply. The session is `idle` now, so its CLI process is
 still alive. After 30 minutes without activity the process stops, and the next reply in the thread
 picks up the same conversation with `claude --resume`.
 
@@ -110,9 +110,10 @@ Four design decisions do most of the work:
   Everything the bot posts, uploads or reacts with is an agent's own output, recognised by the bot's
   user and bot IDs. agent-shift never feeds it back to an agent or treats it as a trigger, so an agent
   can't start itself or another agent.
-* **agent-shift never speaks.** It posts no progress, no errors and no "thinking…". Every message,
-  reaction, edit and upload is a tool call the agent chose to make, and the agent is told that nobody
-  reads its plain-text output. If a turn fails, for example on a usage limit, the thread stays quiet,
+* **agent-shift barely speaks.** It reacts :eyes: on every message it hands to an agent, the moment
+  it picks it up, so people know it was heard. It posts no progress, no errors and no "thinking…":
+  every message, edit, upload and other reaction is a tool call the agent chose to make, and the
+  agent is told that nobody reads its plain-text output. If a turn fails, for example on a usage limit, the thread stays quiet,
   `agent-shift sessions show <id>` has the error, and the next reply retries.
 * **One thread, one session, and the process can come and go.** The first enabled agent whose trigger
   matches a top-level message owns its thread. The CLI process is not the session. It stops after 30
@@ -261,7 +262,7 @@ good. **Read what it posts.**
 | It does | It does not |
 |---|---|
 | Start a session for a top-level message that matches the agent's `workspace`, `conversations`, `from`, `contains` and `regex` | Start one from a thread reply, from Slackbot, from its own posts, or in a conversation the bot is not a member of |
-| Deliver every later reply and reaction in that thread to the same session, mid-turn if it is working | Post anything on its own. Progress, errors and "on it" exist only if the agent sends them |
+| Deliver every later reply and reaction in that thread to the same session, mid-turn if it is working | Post anything on its own beyond an :eyes: on each message it hands over. Progress, errors and "done" exist only if the agent sends them |
 | Keep sessions across daemon restarts; one interrupted mid-turn continues with the next reply | Run while your computer is off. There is no server; it catches up when the computer is back |
 | Replay top-level messages and thread replies missed while offline, up to three days back, each once | Replay reactions made while offline, or anything from before the very first start |
 | Stop a session's CLI process after 30 minutes without activity | Keep listening to a thread after 7 days without activity |

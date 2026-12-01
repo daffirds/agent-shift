@@ -185,6 +185,24 @@ func (m *Manager) end(s *Session) {
 	m.mu.Unlock()
 }
 
+// ackEmoji is the reaction the bot adds to every message it hands to an agent.
+const ackEmoji = "eyes"
+
+// ack marks a message as heard the moment it is handed to an agent, before the agent's CLI has
+// even started: the bot reacts with ackEmoji. Best effort, off the polling worker.
+func (m *Manager) ack(ws *Workspace, msg *slack.Message) {
+	if ws.API == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := ws.API.AddReaction(ctx, msg.Channel, msg.TS, ackEmoji); err != nil {
+			m.log.Debug("cannot react to a delivered message", "channel", msg.Channel, "ts", msg.TS, "err", err)
+		}
+	}()
+}
+
 // routed is what handleMessage did with a message.
 type routed int
 
@@ -224,6 +242,7 @@ func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.M
 			return ignored
 		}
 		s.deliver(inbound{msg: msg, late: lateBy(msg.TS) > 0})
+		m.ack(ws, msg)
 		return steered
 	}
 
@@ -340,6 +359,7 @@ func (m *Manager) startSession(ctx context.Context, ws *Workspace, a *config.Age
 	s := m.newSessionLocked(r)
 	m.mu.Unlock()
 	s.deliver(inbound{prompt: triggerPrompt(ctx, ws, r, msg, text, earlier)})
+	m.ack(ws, msg)
 }
 
 // Snapshot returns all sessions (live and persisted), newest first.

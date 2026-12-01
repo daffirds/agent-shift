@@ -43,6 +43,7 @@ func (f *fakeSlack) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out["messages"] = msgs
 	case "conversations.replies":
 		out["messages"] = f.replies[form.Get("ts")]
+	case "reactions.add":
 	default:
 		out = map[string]any{"ok": false, "error": "unknown_method"}
 	}
@@ -136,6 +137,29 @@ func TestConversationWatchedLaterStartsNow(t *testing.T) {
 	}
 	if got := slack.TSTime(c2.Get("oldest")); got.Before(added.Add(-time.Second)) {
 		t.Fatalf("a conversation watched later should start now, oldest=%s", got)
+	}
+}
+
+func TestTriggerMessageIsAcknowledged(t *testing.T) {
+	msg := slack.Message{Type: "message", User: "U2", Text: "please fix the report", TS: ts(time.Now().Add(-time.Minute))}
+	f := &fakeSlack{calls: map[string][]url.Values{}, history: []slack.Message{msg}}
+	a := config.Agent{Name: "a", Engine: "none", Workdir: "/tmp", Trigger: config.Trigger{Workspace: "T1", Conversations: []config.Ref{{ID: "C1"}}}}
+	p, _ := newTestPoller(t, f, []config.Agent{a})
+	if err := p.m.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	p.Tick(context.Background())
+	deadline := time.Now().Add(5 * time.Second)
+	for f.count("reactions.add") == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.calls["reactions.add"]) != 1 {
+		t.Fatalf("reactions.add calls = %d, want 1", len(f.calls["reactions.add"]))
+	}
+	if got := f.calls["reactions.add"][0]; got.Get("name") != ackEmoji || got.Get("timestamp") != msg.TS || got.Get("channel") != "C1" {
+		t.Fatalf("reaction = %v", got)
 	}
 }
 
