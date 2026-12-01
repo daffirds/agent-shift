@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg">
-    <img alt="agent-shift: on the left, a Slack thread where a workflow posts a ticket, a teammate replies and the fix comes back from your account; on the right, the Claude Code session on your machine that the ticket started, with the teammate's reply arriving mid-turn; in the middle, agent-shift carrying the trigger and the steer in and the agent's tool calls back out." src="assets/banner-light.svg" width="100%">
+    <img alt="agent-shift: on the left, a Slack thread where a workflow posts a ticket, a teammate replies and the fix comes back from agent-shift's bot; on the right, the Claude Code session on your machine that the ticket started, with the teammate's reply arriving mid-turn; in the middle, agent-shift carrying the trigger and the steer in and the agent's tool calls back out." src="assets/banner-light.svg" width="100%">
   </picture>
 </p>
 
@@ -17,15 +17,14 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-f0a030"></a>
 </p>
 
-agent-shift is a small Go daemon that listens to **your own Slack account**. When a top-level message
-matches one of your agents, it starts a Claude Code or Codex session on your computer, in the
-directory you chose, with that message as the first prompt. Every later reply and reaction in the
-message's thread goes into the same session, even while it is working, and the agent answers
-through Slack tools that post from your account.
+agent-shift is a small Go daemon that watches Slack through **a bot of your own Slack app**. When a
+top-level message matches one of your agents, it starts a Claude Code or Codex session on your
+computer, in the directory you chose, with that message as the first prompt. Every later reply and
+reaction in the message's thread goes into the same session, even while it is working, and the agent
+answers through Slack tools that post as the bot.
 
-There is no bot user and no server of your own. agent-shift reads Slack by **polling** with your own
-user token, from a small private Slack app with no event subscription and no Socket Mode. Slack never
-pushes anything, so nothing goes undelivered while your computer is off, and Slack has nothing to turn
+There is no server of your own. agent-shift reads Slack by **polling** with the bot token of a small
+private Slack app that has no event subscription and no Socket Mode. Slack never pushes anything, so nothing goes undelivered while your computer is off, and Slack has nothing to turn
 off. Nothing needs a public URL. The CLIs run with their own logins, so the work counts against your
 Claude or ChatGPT subscription. agent-shift itself talks only to `slack.com` and to `127.0.0.1`.
 
@@ -60,7 +59,7 @@ agents:
       from: [{ id: B0789IJKL, name: Ticket intake workflow }]
 ```
 
-A ticket lands in `#tickets`. A teammate adds a detail while the agent is still working. Ana is you:
+A ticket lands in `#tickets`. A teammate adds a detail while the agent is still working:
 
 ```text
 #tickets
@@ -69,9 +68,8 @@ A ticket lands in `#tickets`. A teammate adds a detail while the agent is still 
   [✅ 1]
     ↳ Budi  10:09
       fyi it only happens with IDR
-    ↳ Ana  10:21
+    ↳ agent-shift  APP  10:21
       Fixed: rounding ran before FX. Draft PR #412
-      Assisted by Claude
 ```
 
 ```console
@@ -92,27 +90,26 @@ picks up the same conversation with `claude --resume`.
 
 ```mermaid
 flowchart LR
-    daemon["agent-shift daemon<br/>poll · match · route · persist"] -- "Web API reads as you<br/>(history · replies · search)" --> slack["Slack<br/>(your account)"]
+    daemon["agent-shift daemon<br/>poll · match · route · persist"] -- "Web API reads as the bot<br/>(history · replies)" --> slack["Slack<br/>(your app's bot)"]
     daemon -- "top-level match: new session<br/>thread reply: steer the turn" --> cli["claude -p (stream-json)<br/>or codex app-server"]
     cli -- "edits, commands" --> repo["workdir<br/>or git worktree"]
     cli -- "MCP over HTTP<br/>127.0.0.1/mcp/{token}" --> tools["agentshift tools<br/>slack_reply · slack_react · …"]
-    tools -- "Web API as you" --> slack
+    tools -- "Web API as the bot" --> slack
 
-    classDef asyou fill:#f0a03022,stroke:#f0a030
-    class cli,tools asyou
+    classDef acts fill:#f0a03022,stroke:#f0a030
+    class cli,tools acts
 ```
 
-The shaded boxes act with **your authority**: the CLI runs commands on your machine, and the tools
-post as you. Everything else only reads, matches or routes.
+The shaded boxes act: the CLI runs any command on your machine, with full permissions, and the tools
+post as the bot. Everything else only reads, matches or routes.
 
 Four design decisions do most of the work:
 
-* **You are the only identity.** The token is your own user token (`xoxp-…`), not a bot's, so the
-  agent reads what you can read and writes as you. Every message it sends carries an
-  `Assisted by Claude` / `Assisted by Codex` footer, a context block with the id `agentshift_footer`.
-  agent-shift uses that footer, plus the messages, files and reactions each session made, to
-  recognise its own output. It never feeds that output back to an agent or treats it as a trigger,
-  even though it comes from your account. So an agent can't start itself or another agent.
+* **The bot is the only identity.** The token is your app's Bot User OAuth Token (`xoxb-…`), so the
+  agent reads what the bot can read, the conversations it was invited to, and posts as the bot.
+  Everything the bot posts, uploads or reacts with is an agent's own output, recognised by the bot's
+  user and bot IDs. agent-shift never feeds it back to an agent or treats it as a trigger, so an agent
+  can't start itself or another agent.
 * **agent-shift never speaks.** It posts no progress, no errors and no "thinking…". Every message,
   reaction, edit and upload is a tool call the agent chose to make, and the agent is told that nobody
   reads its plain-text output. If a turn fails, for example on a usage limit, the thread stays quiet,
@@ -123,10 +120,9 @@ Four design decisions do most of the work:
   id (`claude --resume`, Codex `thread/resume`). If that fails, a fresh process gets the thread's
   history from Slack.
 * **Polling, on a budget, is the only inbound path.** Hot threads (a session at work or recent
-  activity) are read every few seconds and the trigger conversations every few seconds more. All the
-  other tracked threads, however many, share one `search.messages` sweep every 20 seconds: a reply
-  anywhere wakes its thread. The reads stay well inside Slack's rate limits, and the cost of watching a
-  quiet thread is close to zero. Each workspace keeps a watermark of how far it has read
+  activity) are read every few seconds and the trigger conversations every few seconds more. The
+  budget left re-reads the other tracked threads in turn, stalest first, and a new reply turns its
+  thread hot again. The reads stay well inside Slack's rate limits. Each workspace keeps a watermark of how far it has read
   (`state.json`); after a restart or a wake from sleep, polling simply continues from there, at most
   three days back. Each session records the message timestamps it has seen, so nothing is handled
   twice.
@@ -156,7 +152,7 @@ New replies and reactions in that thread are delivered to you as new messages, e
 A reaction is delivered as a message like this one:
 
 ```text
-Ana — the person you work for (U0123ABCD) reacted with :octagonal_sign: on your message (ts 1793440601.760329): "2"
+Ana (U0123ABCD) reacted with :octagonal_sign: on your message (ts 1793440601.760329): "2"
 ```
 
 Replies arrive the same way, with the sender, the time and the text wrapped in `<slack_message>`
@@ -186,8 +182,7 @@ daemon stopped continues with the next reply in its thread.
 
 ## What an agent can do
 
-Every session gets its own `agentshift` MCP server, bound to that session's thread and to your
-identity. Its tools are pre-approved, so they never wait for a permission prompt:
+Every session gets its own `agentshift` MCP server, bound to that session's thread and to the bot. Its tools are pre-approved, so they never wait for a permission prompt:
 
 | Tool | What it does |
 |---|---|
@@ -195,12 +190,11 @@ identity. Its tools are pre-approved, so they never wait for a permission prompt
 | `slack_send_message` | Send to `#channel`, `@person`, an email, a user or channel ID, or a group DM, optionally into a thread |
 | `slack_read_thread` | Read a thread (default: the session's) |
 | `slack_read_channel` | Read recent messages of a channel or DM |
-| `slack_search` | Slack search (`in:#chan from:@x after:…`) |
 | `slack_get_user`, `slack_find_conversations` | Look people and conversations up |
 | `slack_download_file` | Save an attachment under `sessions/<id>/files/` so the agent can read it |
 | `slack_upload_file` | Share a local file (default: into the thread) |
 | `slack_react` | Add or remove a reaction (default: on the trigger message) |
-| `slack_edit_message`, `slack_delete_message` | Only for messages this session sent |
+| `slack_edit_message`, `slack_delete_message` | Only for messages the bot sent |
 
 Messages are written in standard Markdown and sent as Slack markdown blocks.
 
@@ -216,7 +210,7 @@ worked on in one repo at once. The agent is told to create a branch before commi
 `agent-shift sessions prune` removes the worktrees of ended sessions and keeps their branches.
 
 **Workflows as senders.** `from` accepts people (`U…`), bots and Slack workflows (`B…`), apps
-(`A…`) and `me`. That lets a Slack Workflow (a form, or *From a webhook*) feed tickets in.
+(`A…`). That lets a Slack Workflow (a form, or *From a webhook*) feed tickets in.
 [SETUP.md § 7](SETUP.md#7-example-tickets-from-a-slack-workflow--pull-requests) walks through
 tickets turning into draft pull requests.
 
@@ -248,7 +242,7 @@ Every protocol line in both directions is written to `sessions/<id>/transcript.j
 
 | Component | What it can do | What keeps it in bounds |
 |---|---|---|
-| Your Slack user token (`xoxp-…`) | Read and write in Slack as you, within its scopes: agent-shift needs [these](internal/slack/scopes.go): history of channels, private channels, DMs and group DMs; `chat:write`; reactions; files; users; `search:read`; `team:read` | Stored in the macOS Keychain (a `0600` `credentials.json` only when the keychain is unavailable), never in `config.yaml`. Only the daemon, its Slack tools and `agent-shift ui` use it. `agent-shift doctor` reports missing scopes |
+| The bot token (`xoxb-…`) | Read and write in Slack as the bot, in the conversations it was invited to, within its scopes: agent-shift needs [these](internal/slack/scopes.go): history of channels, private channels, DMs and group DMs; `chat:write`; reactions; files; users; `team:read` | Stored in the macOS Keychain (a `0600` `credentials.json` only when the keychain is unavailable), never in `config.yaml`. Only the daemon, its Slack tools and `agent-shift ui` use it. `agent-shift doctor` reports missing scopes |
 | The engine CLI | Anything, with full permissions, in `workdir` or its worktree, and your browser through Claude in Chrome | The agent's prompt, and which repos and machine you point it at |
 | The `agentshift` MCP endpoint | Every Slack tool, bound to one session's thread | `127.0.0.1` on a random port, behind a random 192-bit token per session in the path |
 | The control endpoint (CLI ↔ daemon) | Status, session list, interrupt or stop a session, reload | `127.0.0.1`, behind a bearer token from `daemon.json`, compared in constant time |
@@ -266,39 +260,37 @@ good. **Read what it posts.**
 
 | It does | It does not |
 |---|---|
-| Start a session for a top-level message that matches the agent's `workspace`, `conversations`, `from`, `contains` and `regex` | Start one from a thread reply, from Slackbot, from its own posts, or in a conversation you are not a member of (Slack only sends user events for those) |
+| Start a session for a top-level message that matches the agent's `workspace`, `conversations`, `from`, `contains` and `regex` | Start one from a thread reply, from Slackbot, from its own posts, or in a conversation the bot is not a member of |
 | Deliver every later reply and reaction in that thread to the same session, mid-turn if it is working | Post anything on its own. Progress, errors and "on it" exist only if the agent sends them |
 | Keep sessions across daemon restarts; one interrupted mid-turn continues with the next reply | Run while your computer is off. There is no server; it catches up when the computer is back |
 | Replay top-level messages and thread replies missed while offline, up to three days back, each once | Replay reactions made while offline, or anything from before the very first start |
 | Stop a session's CLI process after 30 minutes without activity | Keep listening to a thread after 7 days without activity |
-| Let the agent edit or delete only messages that session sent | Stop the agent from messaging other people or channels as you. That is what the prompt and narrow triggers are for |
+| Let the agent edit or delete only messages the bot sent | Stop the agent from messaging other people or channels as the bot. That is what the prompt and narrow triggers are for |
 
 ## Security posture: Slack text is untrusted input
 
 Anyone who can post in a conversation an agent watches can put text in front of a coding agent that
-runs on your machine and writes as you. agent-shift assumes that text may be hostile and keeps it
+runs on your machine and posts as the bot. agent-shift assumes that text may be hostile and keeps it
 where it belongs:
 
 * **Triggers are narrow by design.** A trigger is tied to one workspace and to explicit conversation
   IDs. `from` limits who can start a session: people, bots or workflows. `contains` and `regex` filter
   further. Only top-level messages start sessions.
 * **`thread_from` decides who can steer.** By default anyone in the thread can steer a session,
-  including telling it to stop. With `thread_from` set ("only me", or "me and the trigger senders"), replies and reactions
-  from anyone else are dropped before the agent sees them.
+  including telling it to stop. With `thread_from` set (for example to the trigger senders), replies and reactions from
+  anyone else are dropped before the agent sees them.
 * **Text stays text.** Messages go to the engine verbatim, inside `<slack_message>` tags with the
   sender, conversation and time. Claude Code receives them as `client_composed` input, so a message
   starting with `/` is not a slash command and `@file` is not expanded.
 * **Full permissions are the trade-off.** Every session can run any command on your machine and
   use your browser. Point agents only at repos and a machine where that is acceptable.
-* **Its own output never loops back.** Messages carrying the `agentshift_footer` block, and the
-  messages, files and reactions each session recorded, are never delivered to an agent or matched as
-  triggers.
+* **Its own output never loops back.** Messages, files and reactions from the bot are never
+  delivered to an agent or matched as triggers.
 * **Keys stay in the keychain.** The Slack token lives in the OS keychain, never in the config file. The MCP and control endpoints listen on loopback only, behind
   random tokens. `ANTHROPIC_API_KEY` is removed from the Claude environment.
 
-What none of this can do is give the agent good judgement. The agent is told that it writes as a
-real person, that it should message others only when the task calls for it, and that it must never
-share secrets. That is an instruction, not a guarantee. Keep `from` and `thread_from` as tight as the
+What none of this can do is give the agent good judgement. The agent is told to message others only
+when the task calls for it, and never to share secrets. That is an instruction, not a guarantee. Keep `from` and `thread_from` as tight as the
 task allows, and give agents that change code a worktree.
 
 ## Quick start
@@ -320,7 +312,8 @@ agent-shift ui
 command runs):
 
 1. **Connect:** **Create app in Slack** opens Slack with the app manifest filled in; create it,
-   install it, and paste its **User OAuth Token** (`xoxp-…`). It also shows whether Claude Code and
+   install it, paste its **Bot User OAuth Token** (`xoxb-…`), and invite the bot to the
+   conversations agents should watch (`/invite @agent-shift`). It also shows whether Claude Code and
    Codex are installed and logged in.
 2. **Agents:** create your first agent: conversations, senders, filters, prompt, model.
 3. **Start daemon** in the top bar. It runs as a LaunchAgent, so it also starts at every login.
