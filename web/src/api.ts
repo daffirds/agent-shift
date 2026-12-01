@@ -65,7 +65,6 @@ export type PollStatus = {
   conversations: number;
   threads: number;
   hot: number;
-  search: string;
   sessions: number;
   replies: number;
   error?: string;

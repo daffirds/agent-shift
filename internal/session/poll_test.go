@@ -22,7 +22,6 @@ type fakeSlack struct {
 	calls   map[string][]url.Values
 	history []slack.Message
 	replies map[string][]slack.Message // thread ts → messages (parent first)
-	search  []map[string]any
 }
 
 func (f *fakeSlack) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,8 +43,6 @@ func (f *fakeSlack) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out["messages"] = msgs
 	case "conversations.replies":
 		out["messages"] = f.replies[form.Get("ts")]
-	case "search.messages":
-		out["messages"] = map[string]any{"matches": f.search, "paging": map[string]int{"page": 1, "pages": 1}}
 	default:
 		out = map[string]any{"ok": false, "error": "unknown_method"}
 	}
@@ -101,44 +98,8 @@ func TestPollerReadsWatchedConversationOnABudget(t *testing.T) {
 	if got, want := f.calls["conversations.history"][1].Get("oldest"), f.history[0].TS; got != want {
 		t.Fatalf("second read oldest = %s, want %s", got, want)
 	}
-	// No tracked threads: no search at all.
-	if n := f.count("search.messages"); n != 0 {
-		t.Fatalf("search calls = %d, want 0 without cold threads", n)
-	}
 	if st := p.Status(); st.Conversations != 1 || st.Error != "" || st.Covered.Before(time.Now().Add(-time.Minute)) {
 		t.Fatalf("status = %+v", st)
-	}
-}
-
-func TestSweepWakesOnlyThreadsWithNewReplies(t *testing.T) {
-	now := time.Now()
-	parentA, parentB := ts(now.Add(-48*time.Hour)), ts(now.Add(-47*time.Hour))
-	reply := ts(now.Add(-30 * time.Second))
-	f := &fakeSlack{calls: map[string][]url.Values{}, search: []map[string]any{{
-		"ts": reply, "channel": map[string]string{"id": "C1"},
-		"permalink": "https://x.slack.com/archives/C1/p1?thread_ts=" + parentA + "&cid=C1",
-	}}}
-	p, ws := newTestPoller(t, f, nil)
-	a := &threadCursor{channel: "C1", ts: parentA, covered: p.since}
-	b := &threadCursor{channel: "C1", ts: parentB, covered: p.since}
-	p.threads["C1/"+parentA], p.threads["C1/"+parentB] = a, b
-
-	if err := p.sweep(context.Background(), ws, now, now.Add(-72*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if !now.Before(a.hotUntil) {
-		t.Fatal("thread with a new reply should be hot")
-	}
-	if now.Before(b.hotUntil) {
-		t.Fatal("thread without replies should stay cold")
-	}
-	q := f.calls["search.messages"][0]
-	if q.Get("sort") != "timestamp" || q.Get("sort_dir") != "desc" || q.Get("query") == "" {
-		t.Fatalf("search params = %v", q)
-	}
-	// a and b were never read directly, but search vouches for them up to now-searchLag.
-	if got := p.covered(now); got.Before(now.Add(-searchLag - time.Second)) {
-		t.Fatalf("covered = %s, want about now-%s", got, searchLag)
 	}
 }
 
@@ -165,17 +126,6 @@ func TestPollThreadDiffsReactions(t *testing.T) {
 	}
 	if !th.reacts[parent]["white_check_mark U2"] || th.latest != ts(now) || !time.Now().Before(th.hotUntil) {
 		t.Fatalf("second read should see the reaction and reply and turn hot: %+v", th)
-	}
-}
-
-func TestSearchMatchThreadTS(t *testing.T) {
-	m := slack.SearchMatch{TS: "2.0", Permalink: "https://x.slack.com/archives/C1/p2?thread_ts=1.0&cid=C1"}
-	if m.ThreadTS() != "1.0" {
-		t.Fatal(m.ThreadTS())
-	}
-	m = slack.SearchMatch{TS: "1.0", Permalink: "https://x.slack.com/archives/C1/p1"}
-	if m.ThreadTS() != "" {
-		t.Fatal(m.ThreadTS())
 	}
 }
 

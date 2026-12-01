@@ -19,10 +19,8 @@ import (
 //
 //   - hot threads (a session working, or recent activity) are read every few seconds;
 //   - the agents' trigger conversations are read on a budget that fits Slack's rate limits;
-//   - every other tracked thread, however many there are, is covered by one search.messages
-//     sweep: a new reply anywhere shows up there, and its thread turns hot;
-//   - spare budget re-reads cold threads round-robin, which also catches anything search's
-//     index missed (and covers threads entirely when the token lacks search:read).
+//   - the budget left re-reads the other (cold) threads in turn, stalest first; a new reply
+//     turns its thread hot.
 //
 // Every cursor starts at `since` (the daemon's last watermark), so the first passes after a
 // restart or a wake from sleep replay what was missed; handling is idempotent.
@@ -33,20 +31,13 @@ const (
 	hotFor      = 15 * time.Minute // a thread stays hot this long after its last activity
 	hotEvery    = 4 * time.Second  // fastest re-read of a hot thread
 	convEvery   = 5 * time.Second  // fastest re-read of a trigger conversation
-	searchEvery = 20 * time.Second
-	coldEvery   = 6 * time.Second // at most one cold-thread read this often
+	coldEvery   = 3 * time.Second  // at most one cold-thread read this often
+	failBackoff = time.Minute
 
-	// searchLag: search's index trails a few seconds behind; a sweep only vouches for
-	// messages older than this.
-	searchLag      = 2 * time.Minute
-	maxSearchPages = 10
-	failBackoff    = time.Minute
-
-	// Shares of Slack's per-method limits (Tier 3 ≈ 50/min, search Tier 2 ≈ 20/min), leaving
-	// room for the agents' own tool calls.
+	// Shares of Slack's per-method limits (Tier 3 ≈ 50/min), leaving room for the agents' own
+	// tool calls.
 	historyPerMin = 30
 	repliesPerMin = 36
-	searchPerMin  = 6
 )
 
 // PollStatus describes a workspace's polling, for `agent-shift status` and the UI.
@@ -57,7 +48,6 @@ type PollStatus struct {
 	Conversations int       `json:"conversations"`    // trigger conversations polled
 	Threads       int       `json:"threads"`          // session threads tracked
 	Hot           int       `json:"hot"`              // of which read every few seconds
-	Search        string    `json:"search"`           // "on", "idle" (no cold threads) or why it is off
 	Sessions      int       `json:"sessions"`         // sessions started by this poller
 	Replies       int       `json:"replies"`          // replies delivered by this poller
 	Error         string    `json:"error,omitempty"`
@@ -73,16 +63,12 @@ type Poller struct {
 	since   time.Time       // start of the window this poller answers for
 	handled map[string]bool // trigger messages of past sessions, so a replay never restarts one
 
-	convs     map[string]*convCursor
-	threads   map[string]*threadCursor // channel/thread_ts
-	searchAt  time.Time                // next sweep
-	searchCov time.Time                // the sweeps have seen every reply posted before this
-	searchOff string                   // why search is unusable ("" = usable)
-	coldAt    time.Time
-	lastTick  time.Time
-	history   bucket
-	replies   bucket
-	searchB   bucket
+	convs    map[string]*convCursor
+	threads  map[string]*threadCursor // channel/thread_ts
+	coldAt   time.Time
+	lastTick time.Time
+	history  bucket
+	replies  bucket
 
 	mu     sync.Mutex
 	status PollStatus
@@ -111,9 +97,8 @@ func (m *Manager) NewPoller(teamID string, since time.Time) *Poller {
 	p := &Poller{
 		m: m, team: teamID, log: m.log.With("workspace", teamID, "component", "poll"),
 		since: since, handled: handledMessages(teamID),
-		convs: map[string]*convCursor{}, threads: map[string]*threadCursor{},
-		searchCov: since, lastTick: now,
-		history: newBucket(historyPerMin, now), replies: newBucket(repliesPerMin, now), searchB: newBucket(searchPerMin, now),
+		convs: map[string]*convCursor{}, threads: map[string]*threadCursor{}, lastTick: now,
+		history: newBucket(historyPerMin, now), replies: newBucket(repliesPerMin, now),
 	}
 	p.status.Covered = since
 	return p
@@ -181,18 +166,12 @@ func (p *Poller) Tick(ctx context.Context) time.Duration {
 			c.next = time.Now().Add(every)
 			if err != nil && !transient(err) {
 				c.next = time.Now().Add(failBackoff)
-				c.covered = now // a permanent error (e.g. you left the channel) must not freeze the watermark
+				c.covered = now // a permanent error (e.g. the bot was removed from the channel) must not freeze the watermark
 			}
 		}
 	}
 
-	cold := len(p.threads) - len(hot)
-	if cold > 0 && p.searchOff == "" && !now.Before(p.searchAt) && ctx.Err() == nil && p.searchB.take(now) {
-		note("search", p.sweep(ctx, ws, now, floor))
-		p.searchAt = time.Now().Add(searchEvery)
-	}
-
-	if cold > 0 && !now.Before(p.coldAt) && p.replies.level(now) >= repliesPerMin/12 && ctx.Err() == nil {
+	if cold := len(p.threads) - len(hot); cold > 0 && !now.Before(p.coldAt) && p.replies.level(now) >= repliesPerMin/12 && ctx.Err() == nil {
 		if t := p.stalest(now); t != nil && p.replies.take(now) {
 			note("thread", p.pollThread(ctx, ws, t, floor))
 		}
@@ -209,14 +188,6 @@ func (p *Poller) Tick(ctx context.Context) time.Duration {
 		p.status.Error = errors.Join(errs...).Error()
 	}
 	p.status.Conversations, p.status.Threads, p.status.Hot = len(p.convs), len(p.threads), len(hot)
-	switch {
-	case p.searchOff != "":
-		p.status.Search = p.searchOff
-	case cold == 0:
-		p.status.Search = "idle"
-	default:
-		p.status.Search = "on"
-	}
 	p.status.Covered = p.covered(now)
 	p.mu.Unlock()
 	for _, err := range errs {
@@ -310,14 +281,9 @@ func (p *Poller) covered(now time.Time) time.Time {
 		w = minTime(w, c.covered)
 	}
 	for _, t := range p.threads {
-		if t.gone {
-			continue
+		if !t.gone {
+			w = minTime(w, t.covered)
 		}
-		cov := t.covered
-		if p.searchOff == "" {
-			cov = maxTime(cov, p.searchCov)
-		}
-		w = minTime(w, cov)
 	}
 	return w
 }
@@ -406,44 +372,6 @@ func reactionSet(m *slack.Message) map[string]bool {
 		}
 	}
 	return out
-}
-
-// sweep runs one search for everything posted since the last sweep and wakes the tracked
-// threads that got a reply.
-func (p *Poller) sweep(ctx context.Context, ws *Workspace, now, floor time.Time) error {
-	lower := maxTime(p.searchCov, floor)
-	// after: is a whole day in the user's timezone, so start a day early; paging stops at lower.
-	query := "after:" + lower.AddDate(0, 0, -2).Format("2006-01-02")
-	done := false
-	for page := 1; page <= maxSearchPages && !done; page++ {
-		res, err := ws.API.SearchRecent(ctx, query, page, 100)
-		if err != nil {
-			if slack.IsCode(err, "missing_scope", "not_allowed_token_type", "invalid_arg_name") {
-				p.searchOff = "off (" + err.Error() + "); cold threads are re-read in turn instead"
-				p.log.Warn("search unavailable; tracked threads will be re-read one by one", "err", err)
-			}
-			return err
-		}
-		for i := range res.Matches {
-			m := &res.Matches[i]
-			if slack.TSTime(m.TS).Before(lower) {
-				done = true
-				break
-			}
-			key := m.Channel.ID + "/" + m.ThreadTS()
-			if t := p.threads[key]; t != nil && !t.gone && !now.Before(t.hotUntil) {
-				t.hotUntil, t.next = now.Add(hotFor), time.Time{}
-			}
-		}
-		if res.Pages <= page || len(res.Matches) == 0 {
-			done = true
-		}
-	}
-	if !done {
-		p.log.Debug("search sweep hit its page limit; older replies are left to the round-robin reads")
-	}
-	p.searchCov = now.Add(-searchLag)
-	return nil
 }
 
 func (p *Poller) count(r routed) {

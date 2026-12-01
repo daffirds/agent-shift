@@ -181,7 +181,6 @@ function WorkspaceRow({ w, st, running, onRemove, refresh }: { w: Workspace; st?
           )}
         </div>
         {(w.token_error || st?.error) && <div className="hint bad">{w.token_error || st?.error}</div>}
-        {p?.search && !["on", "idle"].includes(p.search) && <div className="hint">Search {p.search}</div>}
       </div>
       <div className="row-actions">
         <Button size="sm" kind="ghost" onClick={() => setReplacing(!replacing)}>

@@ -45,8 +45,6 @@ func newServer(b *Binding) *mcp.Server {
 		Annotations: readOnly()}, b.readThread)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_read_channel", Description: "Read recent top-level messages of a channel, DM or group DM (oldest first).",
 		Annotations: readOnly()}, b.readChannel)
-	mcp.AddTool(s, &mcp.Tool{Name: "slack_search", Description: "Search Slack messages with Slack search syntax, e.g. `deploy in:#ops from:@ana after:2025-01-01`.",
-		Annotations: readOnly()}, b.search)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_get_user", Description: "Look up a person by ID, @handle, name or email.",
 		Annotations: readOnly()}, b.getUser)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_find_conversations", Description: "Find channels, DMs and group DMs the bot is a member of by name.",
@@ -205,29 +203,6 @@ func (b *Binding) renderMessages(ctx context.Context, msgs []slack.Message) stri
 		sb.WriteString("\n\n")
 	}
 	return strings.TrimSpace(sb.String())
-}
-
-type searchIn struct {
-	Query string `json:"query" jsonschema:"Slack search query"`
-	Count int    `json:"count,omitempty" jsonschema:"max results (default 20, max 100)"`
-}
-
-func (b *Binding) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, any, error) {
-	matches, total, err := b.api().SearchMessages(ctx, in.Query, clamp(in.Count, 20, 100))
-	if err != nil {
-		return nil, nil, err
-	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "%d total matches, showing %d:\n\n", total, len(matches))
-	for _, m := range matches {
-		who := m.Username
-		if m.User != "" {
-			who = b.Dir.UserName(ctx, m.User) + " (" + m.User + ")"
-		}
-		fmt.Fprintf(&sb, "[ts=%s %s] #%s (%s) %s:\n%s\n%s\n\n", m.TS, tsTime(m.TS), m.Channel.Name, m.Channel.ID, who,
-			indent(slack.Render(ctx, b.Dir, &slack.Message{Text: m.Text})), m.Permalink)
-	}
-	return text("%s", strings.TrimSpace(sb.String()))
 }
 
 type userIn struct {

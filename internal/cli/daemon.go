@@ -269,9 +269,6 @@ func pollLine(p *session.PollStatus) string {
 	}
 	line := fmt.Sprintf("polling %s and %s (%d active)", plural(p.Conversations, "conversation", "conversations"),
 		plural(p.Threads, "thread", "threads"), p.Hot)
-	if p.Search != "" && p.Search != "on" && p.Search != "idle" {
-		line += " · search " + p.Search
-	}
 	if !p.Covered.IsZero() {
 		if behind := time.Since(p.Covered); behind > 3*time.Minute {
 			line += " · catching up on " + span(behind)
