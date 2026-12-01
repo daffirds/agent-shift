@@ -95,10 +95,9 @@ Post a matching message and watch the thread.
   reaches the running turn like any other reply, and the agent is told to stop when asked. A 🛑 reaction
   is just a reaction the agent reads. From your terminal, `agent-shift sessions interrupt <id>` cuts
   the current turn off.
-- **Heard** — the bot reacts 👀 on every message it hands to the agent (the trigger and each reply),
-  as soon as it picks it up. Anything else, progress or ✅ when done, comes from the agent, which is
-  told that nobody sees its progress unless it shows it. `agent-shift sessions list` shows what is
-  running.
+- **Progress** — the agent is told that nobody sees its progress unless it shows it, and that
+  `slack_react` on the trigger message is the quiet way (e.g. 👀 when it starts something long, ✅
+  when done); it decides when that's worth it. `agent-shift sessions list` shows what is running.
 - **Permissions** — every session runs with full permissions (Claude `bypassPermissions`, Codex
   `danger-full-access`), and Claude sessions can use your browser through Claude in Chrome.
 - **Idle** — after 30 minutes without activity the CLI process stops; the next thread message resumes
@@ -125,8 +124,8 @@ Post a matching message and watch the thread.
   `agent-shift sessions list` shows a session that couldn't start as failed, `agent-shift sessions show <id>`
   gives the last error, and the log has the details. The next reply in the thread retries.
 
-Apart from that 👀, agent-shift never writes to Slack on its own: every message, edit, upload and other
-reaction comes from one of the agent's tool calls. The bot's own messages, files and reactions are never fed back to an agent or
+agent-shift never writes to Slack on its own: every message, reaction, edit and upload comes from one of
+the agent's tool calls. The bot's own messages, files and reactions are never fed back to an agent or
 used as triggers.
 
 ### Tools available to the agent
