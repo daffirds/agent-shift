@@ -14,7 +14,25 @@ export function Connect({ state, refresh }: { state: State; refresh: () => Promi
       <AppCard state={state} />
       <WorkspacesCard state={state} refresh={refresh} />
       <EnginesCard state={state} />
+      <FilesCard state={state} />
     </>
+  );
+}
+
+function FilesCard({ state }: { state: State }) {
+  return (
+    <Card title="Files">
+      <div className="card-body">
+        <dl className="kv">
+          <dt>Config</dt>
+          <dd className="mono">{state.paths.config}</dd>
+          <dt>Daemon log</dt>
+          <dd className="mono">{state.paths.log}</dd>
+          <dt>Version</dt>
+          <dd className="mono">{state.version}</dd>
+        </dl>
+      </div>
+    </Card>
   );
 }
 

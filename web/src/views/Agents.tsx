@@ -448,12 +448,9 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
             <summary className="label" style={{ cursor: "pointer" }}>
               Advanced
             </summary>
-            <div className="grid2" style={{ marginTop: 10 }}>
+            <div style={{ marginTop: 10 }}>
               <Field label="Message footer" hint={`Added to every Slack message it sends. Default: “Assisted by ${a.engine === "codex" ? "Codex" : "Claude"}”.`}>
                 <input value={a.footer ?? ""} onChange={(e) => set({ footer: e.target.value })} placeholder={`Assisted by ${a.engine === "codex" ? "Codex" : "Claude"}`} />
-              </Field>
-              <Field label="Extra CLI arguments" hint={a.engine === "codex" ? "key=value config overrides. Enter after each." : "Extra claude flags. Enter after each."}>
-                <Chips value={a.extra_args ?? []} onChange={(v) => set({ extra_args: v })} placeholder={a.engine === "codex" ? "model_verbosity=low" : "--add-dir=/tmp"} />
               </Field>
             </div>
           </details>

@@ -25,15 +25,11 @@ func runCmd() *cobra.Command {
 		Use:   "run",
 		Short: "Run the daemon in the foreground (Ctrl+C to stop)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := loadConfig()
-			if err != nil {
-				return err
-			}
-			log, closer := daemon.NewLogger(cfg.Daemon.LogLevel, !service)
+			log, closer := daemon.NewLogger(!service)
 			defer closer.Close()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			err = daemon.Run(ctx, log)
+			err := daemon.Run(ctx, log)
 			if errors.Is(err, daemon.ErrAlreadyRunning) && service {
 				return nil // launchd: don't crash-loop while another instance runs
 			}

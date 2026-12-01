@@ -4,14 +4,12 @@ import { Badge, Button, Spinner, useToast } from "./ui";
 import { Agents } from "./views/Agents";
 import { Connect } from "./views/Connect";
 import { Sessions } from "./views/Sessions";
-import { Settings } from "./views/Settings";
 
-type Tab = "connect" | "agents" | "sessions" | "settings";
+type Tab = "connect" | "agents" | "sessions";
 const TABS: { id: Tab; label: string }[] = [
   { id: "connect", label: "Connect" },
   { id: "agents", label: "Agents" },
   { id: "sessions", label: "Sessions" },
-  { id: "settings", label: "Settings" },
 ];
 
 export function App() {
@@ -126,7 +124,6 @@ function Shell() {
         {tab === "connect" && <Connect state={state} refresh={refresh} />}
         {tab === "agents" && <Agents state={state} refresh={refresh} onNeedConnect={() => setTab("connect")} />}
         {tab === "sessions" && <Sessions state={state} />}
-        {tab === "settings" && <Settings state={state} refresh={refresh} />}
       </main>
     </>
   );

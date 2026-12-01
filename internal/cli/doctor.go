@@ -33,7 +33,7 @@ func doctorCmd() *cobra.Command {
 			}
 			for _, k := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
 				if os.Getenv(k) != "" {
-					ui.Info("%s", ui.Dim(k+" is set; agent-shift hides it from Claude so your subscription is used (opt back in via engines.claude.env)."))
+					ui.Info("%s", ui.Dim(k+" is set; agent-shift hides it from Claude so your subscription is used."))
 				}
 			}
 

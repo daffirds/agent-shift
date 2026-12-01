@@ -229,14 +229,12 @@ func (p *Poller) Tick(ctx context.Context) time.Duration {
 	return pollTick
 }
 
-// floor is the oldest time worth reading: daemon.catch_up bounds the replay after a long
-// absence (at least a few minutes are always covered, so a short hiccup loses nothing).
+// floor is the oldest time worth reading: catchUp bounds the replay after a long absence.
 func (p *Poller) floor(now time.Time) time.Time {
-	window := max(p.m.cfg.Load().Daemon.CatchUpWindow(), 5*time.Minute)
-	f := now.Add(-window)
+	f := now.Add(-catchUp)
 	if p.since.Before(f.Add(-time.Minute)) {
-		p.log.Warn("offline for longer than daemon.catch_up; older messages are not replayed",
-			"offline_since", p.since.Format(time.DateTime), "catch_up", config.FormatDuration(window))
+		p.log.Warn("offline for longer than the catch-up window; older messages are not replayed",
+			"offline_since", p.since.Format(time.DateTime), "catch_up", catchUp)
 	}
 	p.since = maxTime(p.since, f)
 	return f

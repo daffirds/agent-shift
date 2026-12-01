@@ -22,7 +22,6 @@ export type Agent = {
   trigger: Trigger;
   thread_from?: Ref[];
   footer?: string;
-  extra_args?: string[];
 };
 
 export type Workspace = {
@@ -35,13 +34,6 @@ export type Workspace = {
   token_hint?: string;
   token_error?: string;
   app_url?: string;
-};
-
-export type Settings = {
-  idle_timeout: string;
-  thread_ttl: string;
-  catch_up: string;
-  log_level: string;
 };
 
 export type EngineState = {
@@ -91,7 +83,6 @@ export type State = {
   slack: { create_app_url: string; manifest: string };
   workspaces: Workspace[];
   agents: Agent[];
-  settings: Settings;
   engines: EngineState[];
   daemon: { running: boolean; pid?: number; status?: DaemonStatus; error?: string };
   paths: { config: string; log: string };
@@ -188,7 +179,6 @@ export const api = {
   checkDir: (path: string) => call<{ path: string; exists: boolean; git: boolean }>("POST", "/api/check-dir", { path }),
   saveAgent: (agent: Agent, old_name: string) => call<SaveResult>("PUT", "/api/agents", { agent, old_name }),
   deleteAgent: (name: string) => call<SaveResult>("DELETE", `/api/agents/${encodeURIComponent(name)}`),
-  saveSettings: (s: Settings) => call<SaveResult>("PUT", "/api/settings", s),
   daemon: (action: "start" | "stop" | "restart") => call<{ ok: boolean }>("POST", `/api/daemon/${action}`),
   sessions: () => call<SessionRecord[]>("GET", "/api/sessions"),
 };

@@ -35,7 +35,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/check-dir", s.handleCheckDir)
 	mux.HandleFunc("PUT /api/agents", s.handleSaveAgent)
 	mux.HandleFunc("DELETE /api/agents/{name}", s.handleDeleteAgent)
-	mux.HandleFunc("PUT /api/settings", s.handleSettings)
 	mux.HandleFunc("POST /api/daemon/{action}", s.handleDaemon)
 	mux.HandleFunc("GET /api/sessions", s.handleSessions)
 }
@@ -53,13 +52,6 @@ type engineState struct {
 	Login     string `json:"login"`
 }
 
-type settings struct {
-	IdleTimeout string `json:"idle_timeout"`
-	ThreadTTL   string `json:"thread_ttl"`
-	CatchUp     string `json:"catch_up"`
-	LogLevel    string `json:"log_level"`
-}
-
 type stateResp struct {
 	Slack struct {
 		// CreateAppURL opens Slack's "create app from manifest" page, pre-filled.
@@ -68,7 +60,6 @@ type stateResp struct {
 	} `json:"slack"`
 	Workspaces []workspaceResp `json:"workspaces"`
 	Agents     []config.Agent  `json:"agents"`
-	Settings   settings        `json:"settings"`
 	Engines    []engineState   `json:"engines"`
 	Daemon     struct {
 		Running bool           `json:"running"`
@@ -149,12 +140,6 @@ func (s *server) handleState(w http.ResponseWriter, r *http.Request) {
 		st.Workspaces = append(st.Workspaces, wr)
 	}
 	st.Agents = nonNil(cfg.Agents)
-	st.Settings = settings{
-		IdleTimeout: config.FormatDuration(cfg.Daemon.IdleTimeout.Std()),
-		ThreadTTL:   config.FormatDuration(cfg.Daemon.ThreadTTL.Std()),
-		CatchUp:     config.FormatDuration(cfg.Daemon.CatchUpWindow()),
-		LogLevel:    cfg.Daemon.LogLevel,
-	}
 	st.Engines = engines(cfg)
 	if c, err := daemon.Connect(); err == nil {
 		st.Daemon.Running, st.Daemon.PID = true, c.Runtime().PID
@@ -469,7 +454,7 @@ func (s *server) handleModels(w http.ResponseWriter, r *http.Request) {
 		var list []engine.Model
 		if err == nil {
 			home, _ := os.UserHomeDir()
-			list, err = eng.Models(ctx, engine.Spec{Binary: bin, Args: b.Args, Env: b.Env, Workdir: home})
+			list, err = eng.Models(ctx, engine.Spec{Binary: bin, Workdir: home})
 		}
 		if err != nil {
 			c.err = err.Error()
@@ -634,46 +619,6 @@ func (s *server) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- daemon ---
-
-func (s *server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	var in settings
-	if err := readJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	cfg, err := loadConfig()
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	var problems []string
-	parse := func(label, v string, allowOff bool) config.Duration {
-		d, err := config.ParseDuration(v)
-		if err != nil || (d <= 0 && !allowOff) {
-			problems = append(problems, label+`: use a duration like "30m", "12h" or "7d"`)
-		}
-		return config.Duration(d)
-	}
-	idle := parse("idle timeout", in.IdleTimeout, false)
-	ttl := parse("thread TTL", in.ThreadTTL, false)
-	catch := parse("catch-up", in.CatchUp, true)
-	if !slices.Contains([]string{"debug", "info", "warn", "error"}, in.LogLevel) {
-		problems = append(problems, "log level: debug, info, warn or error")
-	}
-	if len(problems) > 0 {
-		writeErr(w, http.StatusBadRequest, errors.New(strings.Join(problems, "; ")))
-		return
-	}
-	cfg.Daemon.IdleTimeout, cfg.Daemon.ThreadTTL = idle, ttl
-	cfg.Daemon.CatchUp = &catch
-	cfg.Daemon.LogLevel = in.LogLevel
-	out, err := save(r.Context(), cfg)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
 
 func (s *server) handleDaemon(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)

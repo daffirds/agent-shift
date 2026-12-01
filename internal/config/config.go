@@ -4,7 +4,6 @@ package config
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -32,34 +30,9 @@ const SelfRef = "me"
 
 type Config struct {
 	Version    int         `yaml:"version"`
-	Daemon     Daemon      `yaml:"daemon"`
 	Engines    Engines     `yaml:"engines,omitempty"`
 	Workspaces []Workspace `yaml:"workspaces"`
 	Agents     []Agent     `yaml:"agents"`
-}
-
-type Daemon struct {
-	// IdleTimeout stops a session's CLI process after this long without activity.
-	// The conversation is kept and resumed when the thread gets a new message.
-	IdleTimeout Duration `yaml:"idle_timeout,omitempty"`
-	// ThreadTTL is how long a thread keeps steering its session after the last activity.
-	ThreadTTL Duration `yaml:"thread_ttl,omitempty"`
-	// CatchUp: when the daemon comes back after being offline (computer off or asleep, network
-	// down), it replays trigger messages and thread replies it missed, looking back at most
-	// this far. "off" disables it.
-	CatchUp  *Duration `yaml:"catch_up,omitempty"`
-	LogLevel string    `yaml:"log_level,omitempty"`
-}
-
-// DefaultCatchUp covers a weekend with the computer off.
-const DefaultCatchUp = 3 * 24 * time.Hour
-
-// CatchUpWindow is how far back to replay missed Slack activity (0 = disabled).
-func (d *Daemon) CatchUpWindow() time.Duration {
-	if d.CatchUp == nil {
-		return DefaultCatchUp
-	}
-	return max(d.CatchUp.Std(), 0)
 }
 
 type Engines struct {
@@ -67,13 +40,10 @@ type Engines struct {
 	Codex  Binary `yaml:"codex,omitempty"`
 }
 
-// Binary locates an engine CLI. Path is optional; the binary is looked up on PATH otherwise.
+// Binary locates an engine CLI. Path is optional; the binary is looked up on PATH and in the
+// usual install locations otherwise.
 type Binary struct {
-	Path string   `yaml:"path,omitempty"`
-	Args []string `yaml:"args,omitempty"`
-	// Env adds environment variables to every session of this engine. agent-shift strips
-	// ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN so your subscription is used; set them here to opt back in.
-	Env map[string]string `yaml:"env,omitempty"`
+	Path string `yaml:"path,omitempty"`
 }
 
 // Workspace is a Slack workspace agent-shift polls with your user token (kept in the OS keychain).
@@ -105,8 +75,6 @@ type Agent struct {
 	ThreadFrom []Ref `yaml:"thread_from,omitempty" json:"thread_from,omitempty"`
 	// Footer is appended to every Slack message the agent sends. Default: "Assisted by Claude|Codex".
 	Footer string `yaml:"footer,omitempty" json:"footer,omitempty"`
-	// ExtraArgs: claude → extra CLI flags; codex → extra `key=value` config overrides.
-	ExtraArgs []string `yaml:"extra_args,omitempty" json:"extra_args,omitempty"`
 }
 
 // Trigger decides which parent-level Slack messages start a new session.
@@ -145,72 +113,10 @@ func (r Ref) String() string {
 	return r.ID
 }
 
-// Duration is a time.Duration that reads/writes as "30m", "12h" or "7d".
-type Duration time.Duration
-
-func (d Duration) Std() time.Duration { return time.Duration(d) }
-
-func (d Duration) MarshalYAML() (any, error) { return FormatDuration(time.Duration(d)), nil }
-
-func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
-	v, err := ParseDuration(n.Value)
-	if err != nil {
-		return fmt.Errorf("line %d: %w", n.Line, err)
-	}
-	*d = Duration(v)
-	return nil
-}
-
-// ParseDuration is time.ParseDuration plus a "d" (day) unit; "off" means 0.
-func ParseDuration(s string) (time.Duration, error) {
-	s = strings.TrimSpace(s)
-	if s == "off" {
-		return 0, nil
-	}
-	if days, ok := strings.CutSuffix(s, "d"); ok {
-		var n float64
-		if _, err := fmt.Sscanf(days, "%g", &n); err != nil {
-			return 0, fmt.Errorf("invalid duration %q", s)
-		}
-		return time.Duration(n * float64(24*time.Hour)), nil
-	}
-	return time.ParseDuration(s)
-}
-
-func FormatDuration(d time.Duration) string {
-	if d <= 0 {
-		return "off"
-	}
-	if d >= 24*time.Hour && d%(24*time.Hour) == 0 {
-		return fmt.Sprintf("%dd", d/(24*time.Hour))
-	}
-	s := d.String() // e.g. "2h0m0s", "30m0s", "45s"
-	if strings.HasSuffix(s, "m0s") {
-		s = strings.TrimSuffix(s, "0s")
-	}
-	if strings.HasSuffix(s, "h0m") {
-		s = strings.TrimSuffix(s, "0m")
-	}
-	return s
-}
-
 // Defaults fills unset values.
 func (c *Config) Defaults() {
 	if c.Version == 0 {
 		c.Version = CurrentVersion
-	}
-	if c.Daemon.IdleTimeout <= 0 {
-		c.Daemon.IdleTimeout = Duration(30 * time.Minute)
-	}
-	if c.Daemon.ThreadTTL <= 0 {
-		c.Daemon.ThreadTTL = Duration(7 * 24 * time.Hour)
-	}
-	if c.Daemon.CatchUp == nil {
-		d := Duration(DefaultCatchUp)
-		c.Daemon.CatchUp = &d
-	}
-	if c.Daemon.LogLevel == "" {
-		c.Daemon.LogLevel = "info"
 	}
 }
 
@@ -317,34 +223,6 @@ func (c *Config) RemoveWorkspace(teamID string) bool {
 	n := len(c.Workspaces)
 	c.Workspaces = slices.DeleteFunc(c.Workspaces, func(w Workspace) bool { return w.TeamID == teamID })
 	return len(c.Workspaces) != n
-}
-
-// UnmarshalJSON also reads agents saved before Agent had JSON tags (session snapshots), whose
-// keys were the Go field names. Most match the tags case-insensitively; these three don't.
-func (a *Agent) UnmarshalJSON(b []byte) error {
-	type plain Agent
-	var p plain
-	if err := json.Unmarshal(b, &p); err != nil {
-		return err
-	}
-	var legacy struct {
-		SystemPrompt string
-		ThreadFrom   []Ref
-		ExtraArgs    []string
-	}
-	if json.Unmarshal(b, &legacy) == nil {
-		if p.SystemPrompt == "" {
-			p.SystemPrompt = legacy.SystemPrompt
-		}
-		if p.ThreadFrom == nil {
-			p.ThreadFrom = legacy.ThreadFrom
-		}
-		if p.ExtraArgs == nil {
-			p.ExtraArgs = legacy.ExtraArgs
-		}
-	}
-	*a = Agent(p)
-	return nil
 }
 
 // EngineLabel is the human name of the agent's engine ("Claude" / "Codex").

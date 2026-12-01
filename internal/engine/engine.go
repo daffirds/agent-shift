@@ -18,10 +18,7 @@ import (
 
 // Spec describes how to start or resume a session.
 type Spec struct {
-	Binary       string            // absolute path of the CLI
-	Args         []string          // global extra args (engines.<name>.args)
-	Env          map[string]string // extra environment (engines.<name>.env)
-	ExtraArgs    []string          // per-agent extras (claude: flags; codex: key=value overrides)
+	Binary       string // absolute path of the CLI
 	Workdir      string
 	Instructions string // appended to the engine's own system prompt
 	Model        string // "" = the CLI's default
@@ -77,7 +74,7 @@ type Engine interface {
 	Name() string
 	Start(ctx context.Context, spec Spec) (Session, error)
 	// Models lists the models the installed CLI offers to its logged-in account, without
-	// sending a prompt. Only Binary, Args, Env, ExtraArgs and Workdir of spec are used.
+	// sending a prompt. Only Binary and Workdir of spec are used.
 	Models(ctx context.Context, spec Spec) ([]Model, error)
 }
 

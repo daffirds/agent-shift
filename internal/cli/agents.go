@@ -192,7 +192,7 @@ type modelList struct {
 func loadModels(ctx context.Context, cfg *config.Config, a *config.Agent) *modelList {
 	b := binaryOf(cfg, a.Engine)
 	eng := engineFor(a.Engine)
-	spec := engine.Spec{Args: b.Args, Env: b.Env, ExtraArgs: a.ExtraArgs, Workdir: a.Workdir}
+	spec := engine.Spec{Workdir: a.Workdir}
 	l := &modelList{label: cliName(a.Engine), done: make(chan struct{})}
 	go func() {
 		defer close(l.done)

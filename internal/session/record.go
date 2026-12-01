@@ -15,6 +15,18 @@ import (
 	"github.com/daffirds/agent-shift/internal/config"
 )
 
+// Fixed timings of a session's life.
+const (
+	// idleTimeout stops a session's CLI process after this long without activity. The
+	// conversation is kept and resumed when the thread gets a new message.
+	idleTimeout = 30 * time.Minute
+	// threadTTL is how long a thread keeps steering its session after the last activity.
+	threadTTL = 7 * 24 * time.Hour
+	// catchUp bounds how far back the first polls after downtime (computer off or asleep,
+	// network down) replay missed messages.
+	catchUp = 3 * 24 * time.Hour
+)
+
 type State string
 
 const (

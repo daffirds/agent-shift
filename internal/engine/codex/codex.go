@@ -94,13 +94,9 @@ func (Engine) Models(ctx context.Context, spec engine.Spec) ([]engine.Model, err
 // launch starts `codex app-server` and completes the initialize handshake.
 func launch(ctx context.Context, spec engine.Spec) (*session, error) {
 	args := []string{"app-server"}
-	args = append(args, spec.Args...)
-	for _, kv := range spec.ExtraArgs {
-		args = append(args, "-c", kv)
-	}
 	cmd := exec.Command(spec.Binary, args...)
 	cmd.Dir = spec.Workdir
-	cmd.Env = childEnv(spec)
+	cmd.Env = childEnv()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -451,9 +447,8 @@ func (s *session) onRequest(method string, params json.RawMessage) (any, error) 
 	return nil, fmt.Errorf("unsupported request %s", method)
 }
 
-// childEnv drops sandbox markers inherited when the daemon itself was started from a Codex
-// shell, then applies engines.codex.env.
-func childEnv(spec engine.Spec) []string {
+// childEnv drops sandbox markers inherited when the daemon itself was started from a Codex shell.
+func childEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -461,9 +456,6 @@ func childEnv(spec engine.Spec) []string {
 			continue
 		}
 		env = append(env, kv)
-	}
-	for k, v := range spec.Env {
-		env = append(env, k+"="+v)
 	}
 	return env
 }

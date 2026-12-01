@@ -104,13 +104,12 @@ func (m *Manager) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ttl := m.cfg.Load().Daemon.ThreadTTL.Std()
 	m.mu.Lock()
 	for _, r := range recs {
 		if !r.State.Live() {
 			continue
 		}
-		if time.Since(r.LastActive) > ttl {
+		if time.Since(r.LastActive) > threadTTL {
 			r.State = StateEnded
 			_ = r.save()
 			continue
@@ -172,12 +171,11 @@ func (m *Manager) janitor(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		ttl := m.cfg.Load().Daemon.ThreadTTL.Std()
 		m.mu.Lock()
 		var expired []*Session
 		for _, s := range m.sessions {
 			r := s.snapshot()
-			if (r.State == StateSleeping || r.State == StateFailed) && time.Since(r.LastActive) > ttl {
+			if (r.State == StateSleeping || r.State == StateFailed) && time.Since(r.LastActive) > threadTTL {
 				expired = append(expired, s)
 			}
 		}

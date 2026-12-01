@@ -336,7 +336,7 @@ func (s *Session) onEvent(ev engine.Event, idle *time.Timer) {
 			s.log.Warn("turn failed", "err", ev.Error)
 			s.update(func(r *Record) { r.LastError = ev.Error })
 		}
-		idle.Reset(s.m.cfg.Load().Daemon.IdleTimeout.Std())
+		idle.Reset(idleTimeout)
 	case engine.AssistantText:
 		s.log.Debug("assistant", "text", oneLine(ev.Text, 200))
 	case engine.ToolCall:
@@ -386,7 +386,7 @@ func (s *Session) startProcess() (string, error) {
 		s.transcript, _ = os.OpenFile(rec.TranscriptPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	}
 	spec := engine.Spec{
-		Binary: bin, Args: binaryPath(cfg, a.Engine).Args, Env: binaryPath(cfg, a.Engine).Env, ExtraArgs: a.ExtraArgs,
+		Binary:  bin,
 		Workdir: rec.Workdir, Instructions: instructions(a, s.ws(), &rec), Model: a.Model, Effort: a.Effort,
 		MCP:     engine.MCPServer{Name: tools.ServerName, URL: s.m.baseURL + s.mcpPath},
 		AddDirs: []string{rec.FilesDir()}, ResumeID: resume, StateDir: rec.Dir(),

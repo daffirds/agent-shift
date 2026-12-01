@@ -79,8 +79,6 @@ func (Engine) Start(ctx context.Context, spec engine.Spec) (engine.Session, erro
 		id = uuid.NewString()
 		args = append(args, "--session-id="+id)
 	}
-	args = append(args, spec.Args...)
-	args = append(args, spec.ExtraArgs...)
 
 	cmd := exec.Command(spec.Binary, args...)
 	cmd.Dir = spec.Workdir
@@ -137,7 +135,7 @@ func (Engine) Models(ctx context.Context, spec engine.Spec) ([]engine.Model, err
 			args = append(args, f)
 		}
 	}
-	cmd := exec.CommandContext(ctx, spec.Binary, append(args, spec.Args...)...)
+	cmd := exec.CommandContext(ctx, spec.Binary, args...)
 	cmd.Dir = spec.Workdir
 	cmd.Env = childEnv(spec)
 	cmd.Stdin = strings.NewReader(`{"type":"control_request","request_id":"agentshift_models","request":{"subtype":"initialize"}}` + "\n")
@@ -464,8 +462,7 @@ func helpText(bin string) string {
 
 // childEnv prepares the CLI's environment:
 //   - drops markers that make Claude Code think it is nested in another session;
-//   - drops API-key variables so the user's subscription login is used (re-add them via
-//     engines.claude.env if API billing is really wanted);
+//   - drops API-key variables so the user's subscription login is used;
 //   - asks for session_state_changed frames, the reliable "turn is over" signal.
 func childEnv(spec engine.Spec) []string {
 	drop := map[string]bool{
@@ -480,11 +477,7 @@ func childEnv(spec engine.Spec) []string {
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "CLAUDE_CODE_SDK_READS_SESSION_STATE=1", "PWD="+spec.Workdir)
-	for k, v := range spec.Env {
-		env = append(env, k+"="+v)
-	}
-	return env
+	return append(env, "CLAUDE_CODE_SDK_READS_SESSION_STATE=1", "PWD="+spec.Workdir)
 }
 
 func compact(raw json.RawMessage, n int) string {
