@@ -147,7 +147,7 @@ func printAgent(cfg *config.Config, a *config.Agent) {
 		filter += ", regex " + a.Trigger.Regex
 	}
 	rows := [][2]string{
-		{"engine", a.EngineLabel() + modelSuffix(a) + ", autonomy " + a.Autonomy},
+		{"engine", a.EngineLabel() + modelSuffix(a)},
 		{"workdir", a.Workdir + map[bool]string{true: "  (worktree per session)"}[a.Worktree]},
 		{"workspace", ws},
 		{"conversations", strings.Join(convs, ", ")},

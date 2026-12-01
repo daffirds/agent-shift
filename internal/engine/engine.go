@@ -26,7 +26,6 @@ type Spec struct {
 	Instructions string // appended to the engine's own system prompt
 	Model        string // "" = the CLI's default
 	Effort       string // reasoning effort level; "" = the model's default
-	Autonomy     string // config.Autonomy*
 	MCP          MCPServer
 	AddDirs      []string // extra directories the agent may read/write (claude --add-dir)
 	ResumeID     string   // engine-native session id to resume; empty starts fresh

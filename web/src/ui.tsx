@@ -110,19 +110,6 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   );
 }
 
-export function Options<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; desc: string }[]; onChange: (v: T) => void }) {
-  return (
-    <div className="options" role="radiogroup">
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={"option" + (value === o.value ? " on" : "")} onClick={() => onChange(o.value)}>
-          <b>{o.label}</b>
-          <span>{o.desc}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // Picker is a searchable multi-select list.
 export function Picker<T extends { id: string }>({
   items,

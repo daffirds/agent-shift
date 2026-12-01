@@ -387,7 +387,7 @@ func (s *Session) startProcess() (string, error) {
 	}
 	spec := engine.Spec{
 		Binary: bin, Args: binaryPath(cfg, a.Engine).Args, Env: binaryPath(cfg, a.Engine).Env, ExtraArgs: a.ExtraArgs,
-		Workdir: rec.Workdir, Instructions: instructions(a, s.ws(), &rec), Model: a.Model, Effort: a.Effort, Autonomy: a.Autonomy,
+		Workdir: rec.Workdir, Instructions: instructions(a, s.ws(), &rec), Model: a.Model, Effort: a.Effort,
 		MCP:     engine.MCPServer{Name: tools.ServerName, URL: s.m.baseURL + s.mcpPath},
 		AddDirs: []string{rec.FilesDir()}, ResumeID: resume, StateDir: rec.Dir(),
 		Log: s.log, Transcript: engine.NewTranscriptLog(s.transcript),

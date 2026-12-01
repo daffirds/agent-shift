@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Agent, type Conversation, type Model, type Ref, type Sender, type State } from "../api";
-import { Badge, Button, Card, Chips, Field, Options, Picker, Seg, Spinner, Switch, useToast } from "../ui";
+import { Badge, Button, Card, Chips, Field, Picker, Seg, Spinner, Switch, useToast } from "../ui";
 
 const ME = "me";
 
@@ -82,7 +82,6 @@ export function Agents({ state, refresh, onNeedConnect }: { state: State; refres
                       {a.name}
                       <Badge tone="accent">{a.engine === "codex" ? "Codex" : "Claude"}</Badge>
                       {a.model && <Badge>{a.model}</Badge>}
-                      <Badge tone={a.autonomy === "full" ? "warn" : undefined}>{a.autonomy ?? "auto"}</Badge>
                     </div>
                     <div className="row-sub">
                       {ws ? ws.name + " · " : ""}
@@ -131,7 +130,6 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
         name: "",
         engine: state.engines.find((e) => e.id === "claude")?.installed || !state.engines.find((e) => e.id === "codex")?.installed ? "claude" : "codex",
         workdir: state.home,
-        autonomy: "auto",
         trigger: { workspace: firstWs, conversations: [] },
       },
   );
@@ -378,17 +376,6 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
               onChange={(e) => set({ system_prompt: e.target.value })}
               placeholder="Each message is a ticket. Reproduce it, fix it on a new branch, open a draft PR with `gh pr create --draft`, and reply in the thread with the link."
               rows={7}
-            />
-          </Field>
-          <Field label="Autonomy" hint="Nobody is at the keyboard: below Full, anything that would ask for permission is denied and the agent is told why.">
-            <Options
-              value={a.autonomy ?? "auto"}
-              onChange={(v) => set({ autonomy: v })}
-              options={[
-                { value: "auto", label: "Auto", desc: "The engine's safety reviewer approves actions. Recommended." },
-                { value: "full", label: "Full", desc: "No approvals, no sandbox. For unattended PRs and deploys." },
-                { value: "readonly", label: "Read-only", desc: "Reads and answers, never changes anything." },
-              ]}
             />
           </Field>
           <Field label="Who can steer it from the thread">

@@ -18,7 +18,6 @@ export type Agent = {
   effort?: string;
   workdir: string;
   worktree?: boolean;
-  autonomy?: "auto" | "full" | "readonly";
   system_prompt?: string;
   trigger: Trigger;
   thread_from?: Ref[];

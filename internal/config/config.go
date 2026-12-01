@@ -27,13 +27,6 @@ const (
 	EngineCodex  = "codex"
 )
 
-// Autonomy levels, mapped to each engine's permission system.
-const (
-	AutonomyFull     = "full"     // no prompts, no sandbox: claude bypassPermissions, codex danger-full-access
-	AutonomyAuto     = "auto"     // engine's own safety reviewer decides: claude auto mode, codex auto_review
-	AutonomyReadOnly = "readonly" // read-only tools, everything else denied
-)
-
 // SelfRef is an alias usable in `from`/`thread_from` lists meaning "the connected user".
 const SelfRef = "me"
 
@@ -106,7 +99,6 @@ type Agent struct {
 	Workdir string `yaml:"workdir" json:"workdir"`
 	// Worktree runs each session in its own git worktree of Workdir, so parallel sessions don't collide.
 	Worktree     bool    `yaml:"worktree,omitempty" json:"worktree,omitempty"`
-	Autonomy     string  `yaml:"autonomy,omitempty" json:"autonomy,omitempty"`
 	SystemPrompt string  `yaml:"system_prompt,omitempty" json:"system_prompt,omitempty"`
 	Trigger      Trigger `yaml:"trigger" json:"trigger"`
 	// ThreadFrom limits who can steer the session from the thread. Empty means anyone in the thread.
@@ -220,11 +212,6 @@ func (c *Config) Defaults() {
 	if c.Daemon.LogLevel == "" {
 		c.Daemon.LogLevel = "info"
 	}
-	for i := range c.Agents {
-		if c.Agents[i].Autonomy == "" {
-			c.Agents[i].Autonomy = AutonomyAuto
-		}
-	}
 }
 
 // Validate reports configuration errors that would prevent the daemon from working.
@@ -248,9 +235,6 @@ func (c *Config) Validate() error {
 		seen[name] = true
 		if a.Engine != EngineClaude && a.Engine != EngineCodex {
 			errs = append(errs, fmt.Errorf("agent %q: engine must be %q or %q", name, EngineClaude, EngineCodex))
-		}
-		if !slices.Contains([]string{AutonomyFull, AutonomyAuto, AutonomyReadOnly}, a.Autonomy) {
-			errs = append(errs, fmt.Errorf("agent %q: autonomy must be full, auto or readonly", name))
 		}
 		if a.Workdir == "" {
 			errs = append(errs, fmt.Errorf("agent %q: workdir is required", name))

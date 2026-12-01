@@ -445,40 +445,6 @@ textarea::placeholder {
   cursor: default;
 }
 
-.options {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-@media (max-width: 640px) {
-  .options {
-    grid-template-columns: 1fr;
-  }
-}
-.option {
-  text-align: left;
-  border: 1px solid var(--line-strong);
-  background: var(--panel);
-  border-radius: 9px;
-  padding: 10px 12px;
-  font: inherit;
-  color: var(--text);
-  cursor: pointer;
-}
-.option b {
-  display: block;
-  font-weight: 560;
-}
-.option span {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.option.on {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent) inset;
-  background: var(--accent-soft);
-}
-
 /* switch */
 .switch {
   position: relative;
