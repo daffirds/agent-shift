@@ -19,12 +19,19 @@ import (
 
 // Workspace is a connected Slack workspace as seen by sessions.
 type Workspace struct {
-	TeamID   string
-	Name     string
-	UserID   string
-	UserName string
-	API      *slack.Client
-	Dir      *slack.Directory
+	TeamID    string
+	Name      string
+	BotUserID string // the bot agents read and post as
+	BotID     string
+	BotName   string
+	API       *slack.Client
+	Dir       *slack.Directory
+}
+
+// IsOwn reports whether a message was posted by the bot, i.e. by an agent: it is never
+// delivered to an agent or matched as a trigger, so agents can't start themselves.
+func (w *Workspace) IsOwn(m *slack.Message) bool {
+	return (m.User != "" && m.User == w.BotUserID) || (m.BotID != "" && m.BotID == w.BotID)
 }
 
 // Manager owns all sessions and routes Slack events to them.
@@ -43,10 +50,7 @@ type Manager struct {
 	byThread map[string]*Session // team/channel/thread_ts
 	byMsg    map[string]*Session // team/channel/ts of messages inside tracked threads
 
-	ownMsgs   *ttlSet // team/channel/ts posted by agent-shift
-	ownFiles  *ttlSet // file IDs uploaded by agent-shift
-	ownReacts *ttlSet // team/channel/ts/emoji changed by agent-shift
-	seen      *ttlSet // dedupe of delivered events
+	seen *ttlSet // dedupe of delivered events
 }
 
 type Options struct {
@@ -63,8 +67,7 @@ func NewManager(o Options) *Manager {
 		sessions: map[string]*Session{},
 		byThread: map[string]*Session{},
 		byMsg:    map[string]*Session{},
-		ownMsgs:  newTTLSet(24 * time.Hour), ownFiles: newTTLSet(24 * time.Hour),
-		ownReacts: newTTLSet(24 * time.Hour), seen: newTTLSet(time.Hour),
+		seen:     newTTLSet(time.Hour),
 	}
 }
 
@@ -182,22 +185,6 @@ func (m *Manager) end(s *Session) {
 	m.mu.Unlock()
 }
 
-// isOwn reports whether a message was posted by agent-shift (as opposed to typed by the user).
-func (m *Manager) isOwn(ws *Workspace, msg *slack.Message) bool {
-	if msg.HasBlockID(slack.FooterBlockID) || m.ownMsgs.has(threadKey(ws.TeamID, msg.Channel, msg.TS)) {
-		return true
-	}
-	if len(msg.Files) > 0 {
-		for _, f := range msg.Files {
-			if !m.ownFiles.has(f.ID) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
 // routed is what handleMessage did with a message.
 type routed int
 
@@ -216,7 +203,7 @@ func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.M
 	if !m.seen.addNew("msg/" + threadKey(ws.TeamID, msg.Channel, msg.TS)) {
 		return ignored
 	}
-	own := m.isOwn(ws, msg)
+	own := ws.IsOwn(msg)
 
 	if msg.IsThreadReply() {
 		m.mu.Lock()
@@ -232,7 +219,7 @@ func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.M
 		if own {
 			return ignored
 		}
-		if from := s.agent().ThreadFrom; len(from) > 0 && !senderIn(from, ws, msg) {
+		if from := s.agent().ThreadFrom; len(from) > 0 && !senderIn(from, msg) {
 			s.log.Debug("ignoring reply from sender outside thread_from", "sender", msg.SenderID())
 			return ignored
 		}
@@ -263,8 +250,8 @@ func (m *Manager) handleMessage(ctx context.Context, ws *Workspace, msg *slack.M
 }
 
 func (m *Manager) handleReaction(ctx context.Context, ws *Workspace, r *slack.ReactionEvent) {
-	if r.User == ws.UserID && m.ownReacts.has(threadKey(ws.TeamID, r.Channel, r.TS)+"/"+r.Name) {
-		return // our own status/tool reaction echoing back
+	if r.User == ws.BotUserID {
+		return // an agent's own reaction
 	}
 	key := threadKey(ws.TeamID, r.Channel, r.TS)
 	m.mu.Lock()
@@ -300,7 +287,7 @@ func (m *Manager) handleReaction(ctx context.Context, ws *Workspace, r *slack.Re
 	if s == nil {
 		return
 	}
-	if from := s.agent().ThreadFrom; len(from) > 0 && !userIn(from, ws, r.User) {
+	if from := s.agent().ThreadFrom; len(from) > 0 && !userIn(from, r.User) {
 		return
 	}
 	s.deliver(inbound{reaction: r, target: target})
@@ -330,7 +317,7 @@ func (m *Manager) startSession(ctx context.Context, ws *Workspace, a *config.Age
 				}
 				e.Channel = msg.Channel
 				r.Known = append(r.Known, e.TS) // handled here, never delivered again
-				if e.IsNewMessage() && !m.isOwn(ws, e) && (len(a.ThreadFrom) == 0 || senderIn(a.ThreadFrom, ws, e)) {
+				if e.IsNewMessage() && !ws.IsOwn(e) && (len(a.ThreadFrom) == 0 || senderIn(a.ThreadFrom, e)) {
 					earlier = append(earlier, *e)
 				}
 			}

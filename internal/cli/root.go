@@ -18,7 +18,7 @@ func Execute() int {
 	root := &cobra.Command{
 		Use:   app.Name,
 		Short: "Relay Slack threads to Claude Code / Codex sessions running on this machine",
-		Long: app.Name + ` listens to your Slack account and starts a local Claude Code or Codex session
+		Long: app.Name + ` polls Slack as a bot and starts a local Claude Code or Codex session
 whenever a message matches one of your agents. Replies and reactions in the thread are
 steered into the same session, and the agent answers through Slack tools.
 

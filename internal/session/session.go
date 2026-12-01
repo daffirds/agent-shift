@@ -58,7 +58,7 @@ func (s *Session) snapshot() Record {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.rec
-	r.Posted, r.Known = slices.Clone(r.Posted), slices.Clone(r.Known)
+	r.Known = slices.Clone(r.Known)
 	return r
 }
 
@@ -119,31 +119,6 @@ func (s *Session) remember(ts string) {
 		}
 		r.LastActive = time.Now()
 	})
-}
-
-// --- tools.Echo ---
-
-func (s *Session) PostedMessage(channel, threadTS, ts string) {
-	s.m.ownMsgs.add(threadKey(s.rec.TeamID, channel, ts))
-	s.update(func(r *Record) { r.Posted = append(r.Posted, channel+"/"+ts) })
-	if channel == s.rec.Channel && threadTS == s.rec.ThreadTS {
-		s.m.mu.Lock()
-		s.m.byMsg[threadKey(s.rec.TeamID, channel, ts)] = s
-		s.m.mu.Unlock()
-		s.remember(ts)
-	}
-}
-
-func (s *Session) UploadedFile(id string) { s.m.ownFiles.add(id) }
-
-func (s *Session) Reacted(channel, ts, emoji string) {
-	s.m.ownReacts.add(threadKey(s.rec.TeamID, channel, ts) + "/" + emoji)
-}
-
-func (s *Session) Owns(channel, ts string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Contains(s.rec.Posted, channel+"/"+ts)
 }
 
 // --- lifecycle ---
@@ -283,7 +258,7 @@ func (s *Session) prepare(batch []inbound) []string {
 				target, _ = s.ws().API.GetMessage(ctx, r.Channel, r.TS)
 				cancel()
 			}
-			prompts = append(prompts, reactionPrompt(s.ctx, s.ws(), r, target, s.Owns(r.Channel, r.TS)))
+			prompts = append(prompts, reactionPrompt(s.ctx, s.ws(), r, target))
 		}
 	}
 	return prompts
@@ -365,9 +340,9 @@ func (s *Session) startProcess() (string, error) {
 		resume, prefix = "", resumeContext(s.ctx, s.ws(), &rec)
 	}
 	s.mcpPath = s.m.host.Register(&tools.Binding{
-		Dir: s.ws().Dir, Self: s.ws().UserID, SelfName: s.ws().UserName,
+		Dir: s.ws().Dir, BotUserID: s.ws().BotUserID, BotID: s.ws().BotID, BotName: s.ws().BotName,
 		Channel: rec.Channel, ThreadTS: rec.ThreadTS, Workdir: rec.Workdir, FilesDir: rec.FilesDir(),
-		Footer: a.FooterText(), Log: s.log, Echo: s,
+		Footer: a.FooterText(), Log: s.log,
 	})
 	if err := os.MkdirAll(rec.Dir(), 0o700); err == nil {
 		s.transcript, _ = os.OpenFile(rec.TranscriptPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)

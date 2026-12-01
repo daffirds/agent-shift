@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/daffirds/agent-shift/internal/slack"
 )
@@ -28,8 +27,8 @@ func (m *Manager) watched(teamID string) []string {
 	return out
 }
 
-// handledMessages returns the trigger messages and own posts of every persisted session,
-// ended ones included, so a replay never starts a second session for a message.
+// handledMessages returns the trigger messages of every persisted session, ended ones
+// included, so a replay never starts a second session for a message.
 func handledMessages(teamID string) map[string]bool {
 	recs, _ := LoadRecords()
 	out := map[string]bool{}
@@ -38,11 +37,6 @@ func handledMessages(teamID string) map[string]bool {
 			continue
 		}
 		out[threadKey(teamID, r.Channel, r.ThreadTS)] = true
-		for _, p := range r.Posted {
-			if ch, ts, ok := strings.Cut(p, "/"); ok {
-				out[threadKey(teamID, ch, ts)] = true
-			}
-		}
 	}
 	return out
 }

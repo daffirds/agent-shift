@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Agent, type Conversation, type Model, type Ref, type Sender, type State } from "../api";
 import { Badge, Button, Card, Chips, Field, Picker, Seg, Spinner, Switch, useToast } from "../ui";
 
-const ME = "me";
-
 export function Agents({ state, refresh, onNeedConnect }: { state: State; refresh: () => Promise<void>; onNeedConnect: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState<Agent | "new" | null>(null);
@@ -106,20 +104,11 @@ export function Agents({ state, refresh, onNeedConnect }: { state: State; refres
   );
 }
 
-type Who = "anyone" | "me" | "pick";
-type Steer = "anyone" | "me" | "trigger";
+type Who = "anyone" | "pick";
+type Steer = "anyone" | "trigger";
 
-function whoOf(from?: Ref[]): Who {
-  if (!from || from.length === 0) return "anyone";
-  if (from.length === 1 && from[0].id === ME) return "me";
-  return "pick";
-}
-
-function steerOf(tf?: Ref[]): Steer {
-  if (!tf || tf.length === 0) return "anyone";
-  if (tf.length === 1 && tf[0].id === ME) return "me";
-  return "trigger";
-}
+const whoOf = (from?: Ref[]): Who => (from && from.length > 0 ? "pick" : "anyone");
+const steerOf = (tf?: Ref[]): Steer => (tf && tf.length > 0 ? "trigger" : "anyone");
 
 function Editor({ state, initial, onClose }: { state: State; initial: Agent | null; onClose: (saved: boolean) => void }) {
   const toast = useToast();
@@ -184,14 +173,14 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
     setSenders(null);
     api.senders(a.trigger.workspace, selectedConvIds).then(setSenders, () => setSenders([]));
   }, [who, convKey, a.trigger.workspace]);
-  const me = state.workspaces.find((w) => w.team_id === a.trigger.workspace);
+  const bot = state.workspaces.find((w) => w.team_id === a.trigger.workspace);
   const senderItems = useMemo(() => {
-    const list: Sender[] = [{ id: ME, name: `${me?.user_name || "Me"} (me)`, kind: "person" }, ...(senders ?? [])];
+    const list: Sender[] = [...(senders ?? [])];
     for (const r of a.trigger.from ?? []) {
       if (!list.some((s) => s.id === r.id)) list.push({ id: r.id, name: r.name || r.id, kind: r.id.startsWith("B") ? "workflow" : r.id.startsWith("A") ? "app" : "person" });
     }
     return list;
-  }, [senders, a.trigger.from, me]);
+  }, [senders, a.trigger.from]);
   const selectedFrom = (a.trigger.from ?? []).map((r) => r.id);
 
   // --- models ---
@@ -220,14 +209,13 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
     const from: Ref[] =
       who === "anyone"
         ? []
-        : who === "me"
-          ? [{ id: ME, name: me?.user_name }]
-          : [
-              ...selectedFrom.map((id) => ({ id, name: senderItems.find((s) => s.id === id)?.name.replace(/ \(me\)$/, "") })),
-              ...extraIds.filter((id) => !selectedFrom.includes(id)).map((id) => ({ id })),
-            ];
+        : [
+            ...selectedFrom.map((id) => ({ id, name: senderItems.find((s) => s.id === id)?.name })),
+            ...extraIds.filter((id) => !selectedFrom.includes(id)).map((id) => ({ id })),
+          ];
     if (who === "pick" && from.length === 0) return setErr("Pick who can trigger it, or choose Anyone.");
-    const thread_from: Ref[] = steer === "anyone" ? [] : steer === "me" ? [{ id: ME }] : [{ id: ME }, ...from.filter((r) => r.id !== ME)];
+    if (steer === "trigger" && from.length === 0) return setErr("Only the trigger senders can steer, but anyone can trigger it. Pick senders, or let anyone steer.");
+    const thread_from: Ref[] = steer === "anyone" ? [] : from;
     const out: Agent = { ...a, trigger: { ...a.trigger, from }, thread_from, worktree: dir?.git ? a.worktree : false };
     setSaving(true);
     try {
@@ -242,8 +230,8 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
     }
   };
 
-  const kindLabel: Record<Conversation["kind"], string> = { self: "notes", channel: "channel", private: "private", dm: "DM", group: "group DM" };
-  const prefix: Record<Conversation["kind"], string> = { self: "✎ ", channel: "# ", private: "🔒 ", dm: "@ ", group: "⧉ " };
+  const kindLabel: Record<Conversation["kind"], string> = { channel: "channel", private: "private", dm: "DM", group: "group DM" };
+  const prefix: Record<Conversation["kind"], string> = { channel: "# ", private: "🔒 ", dm: "@ ", group: "⧉ " };
 
   return (
     <>
@@ -311,7 +299,7 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
               </select>
             </Field>
           )}
-          <Field label="Conversations" hint={convErr ? <span className="hint bad">{convErr}</span> : `${selectedConvIds.length} selected. Only conversations you're a member of.`}>
+          <Field label="Conversations" hint={convErr ? <span className="hint bad">{convErr}</span> : `${selectedConvIds.length} selected. Only conversations the bot is a member of: invite it with /invite @${bot?.bot_name || "the bot"}.`}>
             <Picker
               items={convItems}
               loading={convs === null}
@@ -334,7 +322,6 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
               onChange={setWho}
               options={[
                 { value: "anyone", label: "Anyone" },
-                { value: "me", label: "Only me" },
                 { value: "pick", label: "Specific senders" },
               ]}
             />
@@ -347,7 +334,7 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
                 selected={selectedFrom}
                 onChange={(ids) => setTrigger({ from: ids.map((id) => ({ id, name: senderItems.find((s) => s.id === id)?.name })) })}
                 render={(s) => s.name}
-                kind={(s) => (s.id === ME ? "you" : `${s.kind} · ${s.id}`)}
+                kind={(s) => `${s.kind} · ${s.id}`}
                 search={(s) => s.name + " " + s.id}
                 placeholder="Search recent senders…"
                 empty="Pick conversations first. Recent senders in them show up here."
@@ -384,8 +371,7 @@ function Editor({ state, initial, onClose }: { state: State; initial: Agent | nu
               onChange={setSteer}
               options={[
                 { value: "anyone", label: "Anyone in the thread" },
-                { value: "me", label: "Only me" },
-                { value: "trigger", label: "Me + trigger senders" },
+                { value: "trigger", label: "Only the trigger senders" },
               ]}
             />
           </Field>

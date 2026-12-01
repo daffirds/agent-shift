@@ -61,8 +61,6 @@ type Record struct {
 	Turns       int          `json:"turns"`
 	CreatedAt   time.Time    `json:"created_at"`
 	LastActive  time.Time    `json:"last_active"`
-	// Posted lists "channel/ts" of messages this session sent (edits/deletes are limited to these).
-	Posted []string `json:"posted,omitempty"`
 	// Known lists ts of messages seen in the thread, to route reactions on them.
 	Known []string `json:"known,omitempty"`
 }

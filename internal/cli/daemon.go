@@ -159,7 +159,7 @@ func statusCmd() *cobra.Command {
 			}
 			for _, w := range st.Workspaces {
 				if w.Connected {
-					ui.OK("%s as %s", ui.Bold(w.Name), w.User)
+					ui.OK("%s as the bot %s", ui.Bold(w.Name), w.Bot)
 				} else {
 					ui.Fail("%s: %s", ui.Bold(w.Name), firstNonEmpty(w.Error, "connecting…"))
 				}

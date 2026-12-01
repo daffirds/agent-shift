@@ -8,7 +8,7 @@ export function Connect({ state, refresh }: { state: State; refresh: () => Promi
       <div className="page-head">
         <div>
           <h1>Connect</h1>
-          <p>agent-shift reads Slack by polling with your own user token. Slack never pushes events, so there is nothing for it to switch off while this computer is off.</p>
+          <p>agent-shift reads and posts as a Slack bot, polling with its token. Slack never pushes events, so there is nothing for it to switch off while this computer is off.</p>
         </div>
       </div>
       <AppCard state={state} />
@@ -44,7 +44,7 @@ function AppCard({ state }: { state: State }) {
     <Card
       step={{ n: 1, done }}
       title="Slack app"
-      sub="A private app in your workspace that only holds your user token. No bot, no event subscription, no Socket Mode."
+      sub="A private app in your workspace with a bot user. Agents read and post as that bot. No event subscription, no Socket Mode."
       action={
         <a className="btn primary sm" href={state.slack.create_app_url} target="_blank" rel="noreferrer">
           Create app in Slack
@@ -60,7 +60,10 @@ function AppCard({ state }: { state: State }) {
             Click <b>Install to Workspace</b> and allow it.
           </li>
           <li>
-            Under <b>OAuth &amp; Permissions</b>, copy the <b>User OAuth Token</b> (<code>xoxp-…</code>) and paste it below.
+            Under <b>OAuth &amp; Permissions</b>, copy the <b>Bot User OAuth Token</b> (<code>xoxb-…</code>) and paste it below.
+          </li>
+          <li>
+            Invite the bot to every conversation an agent should watch: <code>/invite @agent-shift</code> in Slack. It only sees conversations it is a member of.
           </li>
         </ol>
         <div className="inline">
@@ -103,7 +106,7 @@ function WorkspacesCard({ state, refresh }: { state: State; refresh: () => Promi
     <Card
       step={{ n: 2, done: state.workspaces.length > 0 }}
       title="Slack workspaces"
-      sub="Agents read and post as you, with this token. It is stored in your OS keychain, never in the config file."
+      sub="Agents read and post as this bot. Its token is stored in your OS keychain, never in the config file."
       action={
         !adding && state.workspaces.length > 0 ? (
           <Button size="sm" onClick={() => setAdding(true)}>
@@ -163,7 +166,7 @@ function WorkspaceRow({ w, st, running, onRemove, refresh }: { w: Workspace; st?
           )}
         </div>
         <div className="row-sub">
-          as {w.user_name || w.user_id}
+          as the bot {w.bot_name || w.bot_user_id}
           {w.token_hint && (
             <>
               {" · "}
@@ -207,7 +210,7 @@ function TokenForm({ label, refresh, onDone, onCancel }: { label: string; refres
     setErr("");
     try {
       const r = await api.addWorkspace(token.trim());
-      toast(`Connected ${r.workspace.name} as ${r.workspace.user_name || r.workspace.user_id}${r.reloaded ? " — daemon updated" : ""}`);
+      toast(`Connected ${r.workspace.name} as the bot ${r.workspace.bot_name || r.workspace.bot_user_id}${r.reloaded ? " — daemon updated" : ""}`);
       if (r.missing_scopes?.length) toast(`The token lacks Slack scopes: ${r.missing_scopes.join(", ")}. Add them to the app and reinstall it.`, true);
       setToken("");
       await refresh();
@@ -231,10 +234,10 @@ function TokenForm({ label, refresh, onDone, onCancel }: { label: string; refres
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder="xoxp-…  User OAuth Token"
+          placeholder="xoxb-…  Bot User OAuth Token"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          aria-label="Slack User OAuth Token"
+          aria-label="Slack Bot User OAuth Token"
           autoFocus
         />
         <Button kind="primary" busy={busy} disabled={!token.trim()} type="submit">

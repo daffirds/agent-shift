@@ -203,7 +203,7 @@ type workspaceResp struct {
 	AppURL     string `json:"app_url,omitempty"`
 }
 
-// handleAddWorkspace takes a User OAuth Token, finds out whose it is, stores it in the
+// handleAddWorkspace takes a Bot User OAuth Token, finds out which bot it is, stores it in the
 // keychain and adds (or updates) the workspace.
 func (s *server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -226,14 +226,8 @@ func (s *server) handleAddWorkspace(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if old := cfg.Workspace(id.Workspace.TeamID); old != nil {
-		if old.UserID != id.Workspace.UserID {
-			writeErr(w, http.StatusConflict, fmt.Errorf("%s is already connected as another user; remove it first", old.Name))
-			return
-		}
-		if id.Workspace.AppID == "" {
-			id.Workspace.AppID = old.AppID
-		}
+	if old := cfg.Workspace(id.Workspace.TeamID); old != nil && id.Workspace.AppID == "" {
+		id.Workspace.AppID = old.AppID
 	}
 	if err := secret.Set(secret.SlackToken(id.Workspace.TeamID), token); err != nil {
 		writeErr(w, http.StatusInternalServerError, fmt.Errorf("store the token: %w", err))
@@ -298,7 +292,7 @@ type conversationResp struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	Name  string `json:"name"` // what goes into the config's `name`
-	Kind  string `json:"kind"` // channel, private, dm, self, group
+	Kind  string `json:"kind"` // channel, private, dm, group
 }
 
 func (s *server) handleConversations(w http.ResponseWriter, r *http.Request) {
@@ -307,7 +301,7 @@ func (s *server) handleConversations(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	dir, ws, err := directory(cfg, r.PathValue("team"))
+	dir, _, err := directory(cfg, r.PathValue("team"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
@@ -325,13 +319,11 @@ func (s *server) handleConversations(w http.ResponseWriter, r *http.Request) {
 			names[u.ID] = u.Display()
 		}
 	}
-	rank := map[string]int{"self": 0, "channel": 1, "private": 2, "dm": 3, "group": 4}
+	rank := map[string]int{"channel": 1, "private": 2, "dm": 3, "group": 4}
 	out := []conversationResp{}
 	for _, c := range convs {
 		var it conversationResp
 		switch {
-		case c.IsIM && c.User == ws.UserID:
-			it = conversationResp{Label: firstNonEmpty(names[c.User], "you") + " (notes to self)", Name: "notes to self", Kind: "self"}
 		case c.IsIM:
 			n := firstNonEmpty(names[c.User], c.User)
 			it = conversationResp{Label: n, Name: "DM with " + n, Kind: "dm"}
@@ -388,7 +380,7 @@ func (s *server) handleSenders(w http.ResponseWriter, r *http.Request) {
 		for i := range page.Messages {
 			m := &page.Messages[i]
 			id := m.SenderID()
-			if id == "" || id == ws.UserID || found[id].ID != "" {
+			if id == "" || ws.BotUserID == m.User || (m.BotID != "" && m.BotID == ws.BotID) || found[id].ID != "" {
 				continue
 			}
 			kind := "person"

@@ -1,5 +1,5 @@
 // Package link builds the Slack clients a configuration describes from the tokens in the OS
-// keychain, and identifies the Slack user behind a token.
+// keychain, and identifies the bot behind a token.
 package link
 
 import (
@@ -16,7 +16,7 @@ import (
 // ErrNoToken means a workspace's Slack token is missing from the keychain.
 var ErrNoToken = errors.New("no Slack token stored for this workspace; reconnect it in `agent-shift ui`")
 
-// Token returns a workspace's stored user token.
+// Token returns a workspace's stored bot token.
 func Token(teamID string) (string, error) {
 	t, err := secret.Get(secret.SlackToken(teamID))
 	if errors.Is(err, secret.ErrNotFound) || (err == nil && t == "") {
@@ -25,7 +25,7 @@ func Token(teamID string) (string, error) {
 	return t, err
 }
 
-// Slack returns a client acting as the workspace's user.
+// Slack returns a client acting as the workspace's bot.
 func Slack(w *config.Workspace) (*slack.Client, error) {
 	t, err := Token(w.TeamID)
 	if err != nil {
@@ -34,23 +34,23 @@ func Slack(w *config.Workspace) (*slack.Client, error) {
 	return slack.NewClient(t), nil
 }
 
-// Identity is who a Slack token acts as.
+// Identity is the bot a Slack token acts as.
 type Identity struct {
 	Workspace     config.Workspace
 	MissingScopes []string
 }
 
-// CheckToken rejects strings that cannot be a Slack user token.
+// CheckToken rejects strings that cannot be a Slack bot token.
 func CheckToken(token string) error {
 	switch {
 	case token == "":
-		return errors.New("paste the User OAuth Token (xoxp-…)")
-	case strings.HasPrefix(token, "xoxb-"):
-		return errors.New("that is a bot token (xoxb-…); agent-shift needs the User OAuth Token (xoxp-…)")
+		return errors.New("paste the Bot User OAuth Token (xoxb-…)")
+	case strings.HasPrefix(token, "xoxp-"):
+		return errors.New("that is a user token (xoxp-…); agent-shift needs the Bot User OAuth Token (xoxb-…)")
 	case strings.HasPrefix(token, "xapp-"):
-		return errors.New("that is an app-level token (xapp-…); agent-shift needs the User OAuth Token (xoxp-…)")
-	case !strings.HasPrefix(token, "xoxp-"):
-		return errors.New("a User OAuth Token starts with xoxp-")
+		return errors.New("that is an app-level token (xapp-…); agent-shift needs the Bot User OAuth Token (xoxb-…)")
+	case !strings.HasPrefix(token, "xoxb-"):
+		return errors.New("a Bot User OAuth Token starts with xoxb-")
 	}
 	return nil
 }
@@ -68,12 +68,17 @@ func Identify(ctx context.Context, token string) (*Identity, error) {
 		}
 		return nil, fmt.Errorf("slack auth.test: %w", err)
 	}
-	if auth.UserID == "" || auth.TeamID == "" {
-		return nil, errors.New("this token did not report a Slack user")
+	if auth.UserID == "" || auth.BotID == "" || auth.TeamID == "" {
+		return nil, errors.New("this token did not report a bot user")
 	}
-	w := config.Workspace{TeamID: auth.TeamID, Name: auth.Team, URL: auth.URL, UserID: auth.UserID, UserName: auth.User, AppID: auth.AppID}
+	w := config.Workspace{TeamID: auth.TeamID, Name: auth.Team, URL: auth.URL, BotUserID: auth.UserID, BotID: auth.BotID, BotName: auth.User, AppID: auth.AppID}
 	if u, err := c.UserInfo(ctx, auth.UserID); err == nil {
-		w.UserName = u.Display()
+		w.BotName = u.Display()
+	}
+	if w.AppID == "" {
+		if b, err := c.BotInfo(ctx, auth.BotID); err == nil {
+			w.AppID = b.AppID
+		}
 	}
 	id := &Identity{Workspace: w}
 	if scopes, err := c.Scopes(ctx); err == nil {

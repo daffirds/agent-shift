@@ -103,7 +103,7 @@ type Status struct {
 type WorkspaceStatus struct {
 	TeamID    string              `json:"team_id"`
 	Name      string              `json:"name"`
-	User      string              `json:"user"`
+	Bot       string              `json:"bot"`
 	Connected bool                `json:"connected"`
 	Since     time.Time           `json:"since"`
 	Error     string              `json:"error,omitempty"`

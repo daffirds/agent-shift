@@ -34,7 +34,7 @@ func matchTrigger(t *config.Trigger, ws *Workspace, m *slack.Message, text strin
 	if t.Workspace != ws.TeamID || !slices.ContainsFunc(t.Conversations, func(r config.Ref) bool { return r.ID == m.Channel }) {
 		return false
 	}
-	if len(t.From) > 0 && !senderIn(t.From, ws, m) {
+	if len(t.From) > 0 && !senderIn(t.From, m) {
 		return false
 	}
 	if len(t.Contains) > 0 {
@@ -52,14 +52,10 @@ func matchTrigger(t *config.Trigger, ws *Workspace, m *slack.Message, text strin
 	return true
 }
 
-// senderIn matches users ("me", U…), bots (B…) and apps/workflows (A…).
-func senderIn(refs []config.Ref, ws *Workspace, m *slack.Message) bool {
+// senderIn matches users (U…), bots and workflows (B…) and apps (A…).
+func senderIn(refs []config.Ref, m *slack.Message) bool {
 	for _, r := range refs {
 		switch id := r.ID; {
-		case id == config.SelfRef:
-			if m.User == ws.UserID {
-				return true
-			}
 		case id == m.User && m.User != "", id == m.BotID && m.BotID != "", id == m.AppID && m.AppID != "":
 			return true
 		case m.BotProfile != nil && (id == m.BotProfile.ID || id == m.BotProfile.AppID):
@@ -69,8 +65,8 @@ func senderIn(refs []config.Ref, ws *Workspace, m *slack.Message) bool {
 	return false
 }
 
-func userIn(refs []config.Ref, ws *Workspace, user string) bool {
-	return senderIn(refs, ws, &slack.Message{User: user})
+func userIn(refs []config.Ref, user string) bool {
+	return senderIn(refs, &slack.Message{User: user})
 }
 
 // ttlSet remembers keys for a while (dedupe, own-post detection).

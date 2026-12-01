@@ -51,7 +51,7 @@ func doctorCmd() *cobra.Command {
 					problems++
 					continue
 				}
-				ui.OK("%s: token works, acting as %s", w.Name, w.UserName)
+				ui.OK("%s: token works, as the bot %s", w.Name, w.BotName)
 				if len(missing) > 0 {
 					ui.Warn("%s: the token is missing Slack scopes %s (add them to the app and reinstall it)", w.Name, strings.Join(missing, ", "))
 					problems++
@@ -125,8 +125,8 @@ func checkCLIs(cfg *config.Config) int {
 	return usable
 }
 
-// checkWorkspace verifies that the workspace's stored token still acts as the same Slack
-// user, and returns the scopes it lacks.
+// checkWorkspace verifies that the workspace's stored token still acts as the same bot, and
+// returns the scopes it lacks.
 func checkWorkspace(ctx context.Context, w *config.Workspace) ([]string, error) {
 	token, err := link.Token(w.TeamID)
 	if err != nil {
@@ -136,8 +136,8 @@ func checkWorkspace(ctx context.Context, w *config.Workspace) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	if id.Workspace.TeamID != w.TeamID || id.Workspace.UserID != w.UserID {
-		return nil, fmt.Errorf("the stored token now acts as %s in %s; reconnect in `agent-shift ui`", id.Workspace.UserName, id.Workspace.Name)
+	if id.Workspace.TeamID != w.TeamID || id.Workspace.BotUserID != w.BotUserID {
+		return nil, fmt.Errorf("the stored token now acts as the bot %s in %s; reconnect in `agent-shift ui`", id.Workspace.BotName, id.Workspace.Name)
 	}
 	return id.MissingScopes, nil
 }

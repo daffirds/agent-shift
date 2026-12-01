@@ -67,8 +67,8 @@ func newTestPoller(t *testing.T, f *fakeSlack, agents []config.Agent) (*Poller, 
 	cfg := &config.Config{Agents: agents}
 	cfg.Defaults()
 	m.SetConfig(cfg)
-	api := slack.NewClient("xoxp-test").WithBase(srv.URL + "/api/")
-	ws := &Workspace{TeamID: "T1", Name: "test", UserID: "U1", UserName: "me", API: api, Dir: slack.NewDirectory(api)}
+	api := slack.NewClient("xoxb-test").WithBase(srv.URL + "/api/")
+	ws := &Workspace{TeamID: "T1", Name: "test", BotUserID: "U9", BotID: "B9", BotName: "bot", API: api, Dir: slack.NewDirectory(api)}
 	m.SetWorkspace(ws)
 	return m.NewPoller("T1", time.Now().Add(-time.Hour)), ws
 }

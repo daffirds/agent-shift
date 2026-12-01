@@ -28,8 +28,9 @@ export type Workspace = {
   team_id: string;
   name: string;
   url?: string;
-  user_id: string;
-  user_name?: string;
+  bot_user_id: string;
+  bot_id: string;
+  bot_name?: string;
   app_id?: string;
   token_hint?: string;
   token_error?: string;
@@ -50,7 +51,7 @@ export type EngineState = {
 export type WorkspaceStatus = {
   team_id: string;
   name: string;
-  user: string;
+  bot: string;
   connected: boolean;
   since: string;
   error?: string;
@@ -91,7 +92,7 @@ export type State = {
   warnings: string[];
 };
 
-export type Conversation = { id: string; label: string; name: string; kind: "self" | "channel" | "private" | "dm" | "group" };
+export type Conversation = { id: string; label: string; name: string; kind: "channel" | "private" | "dm" | "group" };
 export type Sender = { id: string; name: string; kind: "person" | "app" | "workflow" };
 export type Effort = { level: string; description?: string };
 export type Model = { id: string; name: string; description?: string; efforts: Effort[]; default_effort?: string };

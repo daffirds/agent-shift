@@ -145,7 +145,7 @@ func (d *daemon) reconcile(cfg *config.Config) {
 	for _, w := range cfg.Workspaces {
 		want[w.TeamID] = true
 		token, err := link.Token(w.TeamID)
-		fp := fingerprint(token + "|" + w.UserID)
+		fp := fingerprint(token + "|" + w.BotUserID)
 		if c := d.conns[w.TeamID]; c != nil {
 			if c.tokens == fp {
 				continue
@@ -175,13 +175,13 @@ func (d *daemon) connect(w config.Workspace, token, fp string) *connection {
 	c := &connection{tokens: fp, cancel: cancel}
 	c.err.Store("")
 	if token == "" {
-		c.ws = &session.Workspace{TeamID: w.TeamID, Name: w.Name, UserID: w.UserID, UserName: w.UserName}
+		c.ws = &session.Workspace{TeamID: w.TeamID, Name: w.Name, BotUserID: w.BotUserID, BotID: w.BotID, BotName: w.BotName}
 		return c
 	}
 	api := slack.NewClient(token)
-	ws := &session.Workspace{TeamID: w.TeamID, Name: w.Name, UserID: w.UserID, UserName: w.UserName, API: api, Dir: slack.NewDirectory(api)}
-	if ws.UserName == "" {
-		ws.UserName = w.UserID
+	ws := &session.Workspace{TeamID: w.TeamID, Name: w.Name, BotUserID: w.BotUserID, BotID: w.BotID, BotName: w.BotName, API: api, Dir: slack.NewDirectory(api)}
+	if ws.BotName == "" {
+		ws.BotName = w.BotUserID
 	}
 	c.ws = ws
 	d.mgr.SetWorkspace(ws)

@@ -25,9 +25,6 @@ const (
 	EngineCodex  = "codex"
 )
 
-// SelfRef is an alias usable in `from`/`thread_from` lists meaning "the connected user".
-const SelfRef = "me"
-
 type Config struct {
 	Version    int         `yaml:"version"`
 	Engines    Engines     `yaml:"engines,omitempty"`
@@ -46,13 +43,16 @@ type Binary struct {
 	Path string `yaml:"path,omitempty"`
 }
 
-// Workspace is a Slack workspace agent-shift polls with your user token (kept in the OS keychain).
+// Workspace is a Slack workspace agent-shift polls with its app's bot token (kept in the OS
+// keychain). Agents read and post as that bot.
 type Workspace struct {
-	TeamID   string `yaml:"team_id" json:"team_id"`
-	Name     string `yaml:"name" json:"name"`
-	URL      string `yaml:"url,omitempty" json:"url,omitempty"`
-	UserID   string `yaml:"user_id" json:"user_id"`
-	UserName string `yaml:"user_name,omitempty" json:"user_name,omitempty"`
+	TeamID string `yaml:"team_id" json:"team_id"`
+	Name   string `yaml:"name" json:"name"`
+	URL    string `yaml:"url,omitempty" json:"url,omitempty"`
+	// BotUserID and BotID identify the bot: its messages, files and reactions are the agents' own.
+	BotUserID string `yaml:"bot_user_id" json:"bot_user_id"`
+	BotID     string `yaml:"bot_id" json:"bot_id"`
+	BotName   string `yaml:"bot_name,omitempty" json:"bot_name,omitempty"`
 	// AppID is the Slack app the token belongs to (for links to its settings).
 	AppID string `yaml:"app_id,omitempty" json:"app_id,omitempty"`
 }
@@ -82,7 +82,7 @@ type Trigger struct {
 	Workspace string `yaml:"workspace" json:"workspace"`
 	// Conversations: channels, private channels, DMs or group DMs (by ID).
 	Conversations []Ref `yaml:"conversations" json:"conversations"`
-	// From limits who can trigger (user IDs, bot IDs, or "me"). Empty means anyone.
+	// From limits who can trigger (user, bot/workflow or app IDs). Empty means anyone.
 	From []Ref `yaml:"from,omitempty" json:"from,omitempty"`
 	// Contains matches if the message contains any of these strings (case-insensitive). Empty means any.
 	Contains []string `yaml:"contains,omitempty" json:"contains,omitempty"`
@@ -125,8 +125,8 @@ func (c *Config) Validate() error {
 	var errs []error
 	seen := map[string]bool{}
 	for _, w := range c.Workspaces {
-		if w.TeamID == "" || w.UserID == "" {
-			errs = append(errs, fmt.Errorf("workspace %q: team_id and user_id are required", w.Name))
+		if w.TeamID == "" || w.BotUserID == "" || w.BotID == "" {
+			errs = append(errs, fmt.Errorf("workspace %q: team_id, bot_user_id and bot_id are required (reconnect it with a bot token in `agent-shift ui`)", w.Name))
 		}
 	}
 	for _, a := range c.Agents {

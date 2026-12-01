@@ -20,8 +20,8 @@ var ErrNotFound = errors.New("secret not found")
 
 const service = app.Name
 
-// SlackToken names a workspace's user token. The name matches what earlier versions stored.
-func SlackToken(teamID string) string { return teamID + "/user_token" }
+// SlackToken names a workspace's bot token.
+func SlackToken(teamID string) string { return teamID + "/bot_token" }
 
 // DeleteWorkspace removes every secret of a workspace.
 func DeleteWorkspace(teamID string) error {

@@ -5,9 +5,8 @@ import (
 	"strings"
 )
 
-// UserScopes are the user-token scopes agent-shift needs to read and act as the user.
-// search:read lets one search.messages call find new replies in every tracked thread.
-var UserScopes = []string{
+// BotScopes are the bot-token scopes agent-shift needs to read and post as the app's bot.
+var BotScopes = []string{
 	"channels:history", "channels:read",
 	"groups:history", "groups:read",
 	"im:history", "im:read", "im:write",
@@ -16,11 +15,10 @@ var UserScopes = []string{
 	"reactions:read", "reactions:write",
 	"files:read", "files:write",
 	"users:read", "users:read.email",
-	"search:read",
 	"team:read",
 }
 
-// MissingScopes returns the UserScopes not in granted. It returns nil when granted is empty
+// MissingScopes returns the BotScopes not in granted. It returns nil when granted is empty
 // (the scopes could not be determined).
 func MissingScopes(granted []string) []string {
 	if len(granted) == 0 {
@@ -31,7 +29,7 @@ func MissingScopes(granted []string) []string {
 		have[s] = true
 	}
 	var out []string
-	for _, s := range UserScopes {
+	for _, s := range BotScopes {
 		if !have[s] {
 			out = append(out, s)
 		}
@@ -39,18 +37,22 @@ func MissingScopes(granted []string) []string {
 	return out
 }
 
-// Manifest returns the Slack app manifest (YAML) for agent-shift's app: user-token scopes
-// only. It subscribes to no events and has no Socket Mode, because agent-shift polls; Slack
-// therefore has nothing to deliver, and nothing to switch off, while the computer is offline.
+// Manifest returns the Slack app manifest (YAML) for agent-shift's app: a bot user with
+// bot-token scopes. It subscribes to no events and has no Socket Mode, because agent-shift
+// polls; Slack therefore has nothing to deliver, and nothing to switch off, while the computer
+// is offline.
 func Manifest(appName string) string {
 	var b strings.Builder
 	b.WriteString("_metadata:\n  major_version: 1\n")
 	b.WriteString("display_information:\n")
 	b.WriteString("  name: " + yamlQuote(appName) + "\n")
-	b.WriteString("  description: Relays Slack threads to local Claude Code / Codex sessions, acting as you.\n")
+	b.WriteString("  description: Runs Claude Code / Codex sessions on a computer from Slack threads.\n")
 	b.WriteString("  background_color: \"#1d1c1d\"\n")
-	b.WriteString("oauth_config:\n  scopes:\n    user:\n")
-	for _, s := range UserScopes {
+	b.WriteString("features:\n  bot_user:\n")
+	b.WriteString("    display_name: " + yamlQuote(appName) + "\n")
+	b.WriteString("    always_online: true\n")
+	b.WriteString("oauth_config:\n  scopes:\n    bot:\n")
+	for _, s := range BotScopes {
 		b.WriteString("      - " + s + "\n")
 	}
 	b.WriteString("settings:\n")

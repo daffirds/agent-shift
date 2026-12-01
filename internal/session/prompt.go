@@ -15,19 +15,18 @@ func instructions(a *config.Agent, ws *Workspace, r *Record) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `# Slack session (agent-shift)
 
-You are the %q agent, running unattended on %s's computer. You work through Slack on behalf of %s (Slack user %s) in the %q workspace. A Slack message started this session.
+You are the %q agent, running unattended on a computer. You work through Slack as the bot %s (Slack user %s) in the %q workspace. A Slack message started this session.
 
 How this session works:
-- Nobody reads your plain text output. People only see what you send with the Slack tools of the "agentshift" MCP server: slack_reply, slack_send_message, slack_read_thread, slack_read_channel, slack_search, slack_get_user, slack_find_conversations, slack_download_file, slack_upload_file, slack_react, slack_edit_message, slack_delete_message. Messages are sent from %s's own Slack account and the footer "%s" is added automatically — never add it yourself.
+- Nobody reads your plain text output. People only see what you send with the Slack tools of the "agentshift" MCP server: slack_reply, slack_send_message, slack_read_thread, slack_read_channel, slack_search, slack_get_user, slack_find_conversations, slack_download_file, slack_upload_file, slack_react, slack_edit_message, slack_delete_message. Everything you send is posted by the bot, and the footer "%s" is added automatically — never add it yourself.
 - Your home thread is the thread of the triggering message in %s (channel %s, thread_ts %s). slack_reply posts there; prefer it for anything about this task.
 - New replies and reactions in that thread are delivered to you as new messages, even while you are working. Treat them as updates or instructions from the people involved. If someone asks you to stop or hold off (in words or with a reaction like :octagonal_sign:), stop what you are doing right away and say so in the thread.
 - Keep Slack messages short and useful: briefly acknowledge long tasks, ask when you are blocked, and report results with links. Don't narrate every step.
 - agent-shift shows no progress of its own, so nobody can tell you are working unless you show it. Reactions are the quiet way: slack_react on the triggering message, e.g. :eyes: when you start something that takes a while, then :white_check_mark: when it's done (remove: true takes :eyes: off).
 - Slack formatting: write standard Markdown. Mention people with <@USERID> and channels with <#CHANNELID>.
 - Files: slack_download_file saves attachments locally so you can read them; slack_upload_file shares files you produce.
-- You are writing as a real person. Only message other people or channels when the task calls for it, and never share secrets.
-`, a.Name, ws.UserName, ws.UserName, ws.UserID, ws.Name,
-		ws.UserName, a.FooterText(), r.ChannelName, r.Channel, r.ThreadTS)
+- The bot only sees conversations it is a member of. Only message other people or channels when the task calls for it, and never share secrets.
+`, a.Name, ws.BotName, ws.BotUserID, ws.Name, a.FooterText(), r.ChannelName, r.Channel, r.ThreadTS)
 	if r.Worktree != "" {
 		fmt.Fprintf(&b, "- Your working directory %s is a dedicated git worktree (detached HEAD) created for this session. Create a branch before committing.\n", r.Workdir)
 	}
@@ -107,9 +106,6 @@ func triggerPrompt(ctx context.Context, ws *Workspace, r *Record, m *slack.Messa
 // posted while agent-shift was offline.
 func replyPrompt(ctx context.Context, ws *Workspace, m *slack.Message, late bool) string {
 	who := ws.Dir.SenderName(ctx, m)
-	if m.User == ws.UserID {
-		who += " — the person you work for"
-	}
 	var notes []string
 	if m.Subtype == "thread_broadcast" {
 		notes = append(notes, "also sent to the channel")
@@ -126,13 +122,10 @@ func replyPrompt(ctx context.Context, ws *Workspace, m *slack.Message, late bool
 }
 
 // reactionPrompt delivers a reaction on a message of the session's thread.
-func reactionPrompt(ctx context.Context, ws *Workspace, r *slack.ReactionEvent, target *slack.Message, ownTarget bool) string {
+func reactionPrompt(ctx context.Context, ws *Workspace, r *slack.ReactionEvent, target *slack.Message) string {
 	who := ws.Dir.UserName(ctx, r.User)
-	if r.User == ws.UserID {
-		who += " — the person you work for"
-	}
 	what := "the message"
-	if ownTarget {
+	if target != nil && ws.IsOwn(target) {
 		what = "your message"
 	}
 	excerpt := ""
@@ -158,7 +151,7 @@ func resumeContext(ctx context.Context, ws *Workspace, r *Record) string {
 	for i := range page.Messages {
 		m := &page.Messages[i]
 		tag := ""
-		if m.HasBlockID(slack.FooterBlockID) {
+		if ws.IsOwn(m) {
 			tag = " [sent by you]"
 		}
 		fmt.Fprintf(&b, "--- %s (%s) ts %s%s\n%s\n", ws.Dir.SenderName(ctx, m), m.SenderID(), m.TS, tag, slack.Render(ctx, ws.Dir, m))

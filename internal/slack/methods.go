@@ -245,9 +245,6 @@ type UploadParams struct {
 	InitialComment string
 	Content        io.Reader
 	Size           int64
-	// OnFileID is called with the new file's ID before it is shared, so callers can
-	// recognise the resulting message event (which may arrive before UploadFile returns).
-	OnFileID func(id string)
 }
 
 // UploadFile uses the files.getUploadURLExternal → upload → files.completeUploadExternal flow.
@@ -265,9 +262,6 @@ func (c *Client) UploadFile(ctx context.Context, p UploadParams) (*File, error) 
 	}
 	if err := c.upload(ctx, ticket.UploadURL, p.Content, p.Size); err != nil {
 		return nil, err
-	}
-	if p.OnFileID != nil {
-		p.OnFileID(ticket.FileID)
 	}
 	title := p.Title
 	if title == "" {

@@ -19,38 +19,29 @@ import (
 	"github.com/daffirds/agent-shift/internal/slack"
 )
 
-// Binding ties a tool server to one session: its thread, identity and bookkeeping.
+// Binding ties a tool server to one session: its thread and the bot it posts as.
 type Binding struct {
-	Dir      *slack.Directory
-	Self     string // the connected user's ID (messages are sent as this user)
-	SelfName string
-	Channel  string // the session's conversation
-	ThreadTS string // the session's thread (the trigger message)
-	Workdir  string // relative upload paths resolve here
-	FilesDir string // downloads are saved here
-	Footer   string
-	Log      *slog.Logger
-	Echo     Echo
-}
-
-// Echo records what a session posts, so the relay can tell agent output from human input
-// (both come from the same Slack account) and so edits are limited to the agent's own messages.
-type Echo interface {
-	PostedMessage(channel, threadTS, ts string)
-	UploadedFile(fileID string)
-	Reacted(channel, ts, emoji string)
-	Owns(channel, ts string) bool
+	Dir       *slack.Directory
+	BotUserID string // the bot's user ID: messages are sent as this bot
+	BotID     string
+	BotName   string
+	Channel   string // the session's conversation
+	ThreadTS  string // the session's thread (the trigger message)
+	Workdir   string // relative upload paths resolve here
+	FilesDir  string // downloads are saved here
+	Footer    string
+	Log       *slog.Logger
 }
 
 func newServer(b *Binding) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: app.Name, Title: "Slack (via " + app.Name + ")", Version: app.Version},
-		&mcp.ServerOptions{Instructions: "Slack tools acting as " + b.SelfName + ". Messages are sent from their real account with a footer appended automatically."})
+		&mcp.ServerOptions{Instructions: "Slack tools acting as the bot " + b.BotName + ". Messages are posted by the bot with a footer appended automatically."})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_reply", Description: "Reply in the Slack thread this session belongs to. " +
 		"Write standard Markdown. Mention people with <@USERID>. The footer is added automatically."}, b.reply)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_send_message", Description: "Send a message to any conversation: a channel (#name or C…/G… ID), " +
 		"a person (@name, email or U… ID — opens a DM), or a group DM (comma-separated people). Optionally reply in a thread with thread_ts. " +
-		"Only message people/channels when the task requires it: you are writing as a real person."}, b.send)
+		"Only message people/channels when the task requires it."}, b.send)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_read_thread", Description: "Read all messages of a thread. Defaults to this session's thread.",
 		Annotations: readOnly()}, b.readThread)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_read_channel", Description: "Read recent top-level messages of a channel, DM or group DM (oldest first).",
@@ -59,14 +50,14 @@ func newServer(b *Binding) *mcp.Server {
 		Annotations: readOnly()}, b.search)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_get_user", Description: "Look up a person by ID, @handle, name or email.",
 		Annotations: readOnly()}, b.getUser)
-	mcp.AddTool(s, &mcp.Tool{Name: "slack_find_conversations", Description: "Find channels, DMs and group DMs you are a member of by name.",
+	mcp.AddTool(s, &mcp.Tool{Name: "slack_find_conversations", Description: "Find channels, DMs and group DMs the bot is a member of by name.",
 		Annotations: readOnly()}, b.findConversations)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_download_file", Description: "Download a Slack file (by file ID, e.g. F0123ABC) to a local path you can read.",
 		Annotations: readOnly()}, b.download)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_upload_file", Description: "Upload a local file to Slack. Defaults to this session's thread."}, b.upload)
 	mcp.AddTool(s, &mcp.Tool{Name: "slack_react", Description: "Add (or remove) an emoji reaction. Defaults to the message that started this session."}, b.react)
-	mcp.AddTool(s, &mcp.Tool{Name: "slack_edit_message", Description: "Edit a message previously sent by this session."}, b.edit)
-	mcp.AddTool(s, &mcp.Tool{Name: "slack_delete_message", Description: "Delete a message previously sent by this session.",
+	mcp.AddTool(s, &mcp.Tool{Name: "slack_edit_message", Description: "Edit a message the bot sent."}, b.edit)
+	mcp.AddTool(s, &mcp.Tool{Name: "slack_delete_message", Description: "Delete a message the bot sent.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true)}}, b.deleteMessage)
 	return s
 }
@@ -88,7 +79,6 @@ func (b *Binding) post(ctx context.Context, channel, threadTS, body string, broa
 	}
 	var last *slack.PostResult
 	for i, chunk := range slack.Split(body, slack.MaxMarkdown) {
-		// Every chunk carries the footer block: it is how the relay recognises its own posts.
 		fallback, blocks := slack.Compose(chunk, b.Footer)
 		res, err := b.api().PostMessage(ctx, slack.PostParams{
 			Channel: channel, ThreadTS: threadTS, Text: fallback, Blocks: blocks,
@@ -97,7 +87,6 @@ func (b *Binding) post(ctx context.Context, channel, threadTS, body string, broa
 		if err != nil {
 			return nil, err
 		}
-		b.Echo.PostedMessage(res.Channel, threadTS, res.TS)
 		last = res
 	}
 	return last, nil
@@ -202,8 +191,8 @@ func (b *Binding) renderMessages(ctx context.Context, msgs []slack.Message) stri
 		if m.ReplyCount > 0 {
 			fmt.Fprintf(&sb, " [thread with %d replies]", m.ReplyCount)
 		}
-		if m.HasBlockID(slack.FooterBlockID) {
-			sb.WriteString(" [sent via agent-shift]")
+		if (m.User != "" && m.User == b.BotUserID) || (m.BotID != "" && m.BotID == b.BotID) {
+			sb.WriteString(" [sent by you]")
 		}
 		if len(m.Reactions) > 0 {
 			var rs []string
@@ -362,7 +351,7 @@ func (b *Binding) upload(ctx context.Context, _ *mcp.CallToolRequest, in uploadI
 	}
 	file, err := b.api().UploadFile(ctx, slack.UploadParams{
 		Channel: ch, ThreadTS: thread, Filename: filepath.Base(path), Title: in.Title,
-		InitialComment: comment, Content: f, Size: st.Size(), OnFileID: b.Echo.UploadedFile,
+		InitialComment: comment, Content: f, Size: st.Size(),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -389,7 +378,6 @@ func (b *Binding) react(ctx context.Context, _ *mcp.CallToolRequest, in reactIn)
 		ts = in.TS
 	}
 	emoji := strings.Trim(in.Emoji, ": ")
-	b.Echo.Reacted(ch, ts, emoji)
 	var err error
 	if in.Remove {
 		err = b.api().RemoveReaction(ctx, ch, ts, emoji)
@@ -404,14 +392,11 @@ func (b *Binding) react(ctx context.Context, _ *mcp.CallToolRequest, in reactIn)
 
 type editIn struct {
 	Channel string `json:"channel" jsonschema:"conversation ID of the message"`
-	TS      string `json:"ts" jsonschema:"ts of a message this session sent"`
+	TS      string `json:"ts" jsonschema:"ts of a message the bot sent"`
 	Text    string `json:"text" jsonschema:"the new message, in Markdown"`
 }
 
 func (b *Binding) edit(ctx context.Context, _ *mcp.CallToolRequest, in editIn) (*mcp.CallToolResult, any, error) {
-	if !b.Echo.Owns(in.Channel, in.TS) {
-		return nil, nil, errors.New("you can only edit messages this session sent")
-	}
 	fallback, blocks := slack.Compose(in.Text, b.Footer)
 	if err := b.api().UpdateMessage(ctx, in.Channel, in.TS, fallback, blocks); err != nil {
 		return nil, nil, err
@@ -421,13 +406,10 @@ func (b *Binding) edit(ctx context.Context, _ *mcp.CallToolRequest, in editIn) (
 
 type deleteIn struct {
 	Channel string `json:"channel" jsonschema:"conversation ID of the message"`
-	TS      string `json:"ts" jsonschema:"ts of a message this session sent"`
+	TS      string `json:"ts" jsonschema:"ts of a message the bot sent"`
 }
 
 func (b *Binding) deleteMessage(ctx context.Context, _ *mcp.CallToolRequest, in deleteIn) (*mcp.CallToolResult, any, error) {
-	if !b.Echo.Owns(in.Channel, in.TS) {
-		return nil, nil, errors.New("you can only delete messages this session sent")
-	}
 	if err := b.api().DeleteMessage(ctx, in.Channel, in.TS); err != nil {
 		return nil, nil, err
 	}
