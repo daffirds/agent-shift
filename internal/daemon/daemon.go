@@ -117,7 +117,6 @@ func Run(ctx context.Context, log *slog.Logger) error {
 	}
 	d.reconcile(cfg)
 	go d.heartbeat(ctx)
-	mgr.ResumeInterrupted()
 	log.Info("agent-shift daemon running", "version", app.Version, "pid", rt.PID, "agents", len(cfg.Agents), "workspaces", len(cfg.Workspaces))
 	if len(cfg.Workspaces) == 0 || len(cfg.Agents) == 0 {
 		log.Warn("nothing to do yet: run `agent-shift ui` to connect Slack and create an agent")

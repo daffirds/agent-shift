@@ -43,8 +43,6 @@ type Manager struct {
 	byThread map[string]*Session // team/channel/thread_ts
 	byMsg    map[string]*Session // team/channel/ts of messages inside tracked threads
 
-	interrupted []*Session // were working when the daemon last stopped
-
 	ownMsgs   *ttlSet // team/channel/ts posted by agent-shift
 	ownFiles  *ttlSet // file IDs uploaded by agent-shift
 	ownReacts *ttlSet // team/channel/ts/emoji changed by agent-shift
@@ -114,33 +112,16 @@ func (m *Manager) Start(ctx context.Context) error {
 			_ = r.save()
 			continue
 		}
-		wasWorking := r.State == StateRunning
 		if r.State != StateFailed {
 			r.State = StateSleeping
 		}
 		_ = r.save()
-		s := m.newSessionLocked(r)
-		if wasWorking && time.Since(r.LastActive) < 6*time.Hour {
-			m.interrupted = append(m.interrupted, s)
-		}
+		m.newSessionLocked(r)
 		m.log.Debug("restored session", "session", r.ID, "agent", r.Agent)
 	}
 	m.mu.Unlock()
 	go m.janitor(ctx)
 	return nil
-}
-
-// ResumeInterrupted continues sessions that were mid-task when the daemon last stopped.
-// Call it once workspaces are connected.
-func (m *Manager) ResumeInterrupted() {
-	m.mu.Lock()
-	list := m.interrupted
-	m.interrupted = nil
-	m.mu.Unlock()
-	for _, s := range list {
-		s.log.Info("resuming work interrupted by a restart")
-		s.deliver(inbound{restarted: true})
-	}
 }
 
 // newSessionLocked creates the runtime for a record and indexes it. m.mu must be held.

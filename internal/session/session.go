@@ -26,7 +26,6 @@ type inbound struct {
 	reaction  *slack.ReactionEvent
 	target    *slack.Message // the reacted-to message, if already fetched
 	interrupt bool
-	restarted bool // the daemon restarted while this session was working
 }
 
 // Session is the runtime of one thread ↔ CLI conversation. Its goroutine (run) owns the process.
@@ -178,8 +177,6 @@ func (s *Session) run() {
 			switch {
 			case s.ending.Load():
 				s.setState(StateEnded, "")
-			case st == StateRunning:
-				// Daemon shutdown mid-work: keep the state so the next start resumes the work.
 			case st != StateFailed:
 				s.setState(StateSleeping, "")
 			}
@@ -271,16 +268,6 @@ func (s *Session) prepare(batch []inbound) []string {
 		switch {
 		case in.interrupt:
 			s.interrupt("interrupted from the CLI")
-		case in.restarted:
-			if s.snapshot().EngineID == "" {
-				// Never got to start: the triggering message is the thread's first message.
-				rec := s.snapshot()
-				prompts = append(prompts, resumeContext(s.ctx, s.ws(), &rec)+
-					"The first message of this thread matched your trigger; treat it as your task.")
-			} else {
-				prompts = append(prompts, "agent-shift (the program relaying Slack to you) was restarted while you were working on this thread. "+
-					"Continue the task where you left off; use slack_read_thread if you need to catch up.")
-			}
 		case in.prompt != "":
 			prompts = append(prompts, in.prompt)
 		case in.msg != nil:
