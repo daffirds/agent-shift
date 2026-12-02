@@ -205,10 +205,13 @@ runs with full permissions: Claude Code with `--permission-mode=bypassPermission
 `approvalPolicy: never` and `sandbox: danger-full-access`, and anything Codex still asks to approve
 (extra permissions, an MCP tool's confirmation) is approved. Only what needs a person's own answer,
 such as a question for the user, is declined. Claude Code also gets `--chrome`, so the agent can use
-your browser through Claude in Chrome, for example to check a UI change or take a screenshot. Codex can
-use your apps, Chrome included, through Computer Use (set up by the ChatGPT desktop app; approve each
-app for Computer Use once). Its separate browser-tab tool needs the ChatGPT app itself and isn't
-available in these sessions.
+your browser through Claude in Chrome, for example to check a UI change or take a screenshot. Codex uses
+Chrome through the ChatGPT extension, in background tabs (set up in the ChatGPT desktop app). Codex's
+usual way to the extension only works in the ChatGPT app's own chats
+([openai/codex#57641](https://github.com/openai/codex/issues/57641)), so agent-shift tells the agent to
+load the Chrome plugin's client in `node_repl` instead. That goes around the app's permission check, and
+an update may break it; the agent then falls back to Computer Use. Computer Use also covers your other
+apps (approve each app for it once).
 
 **Worktrees.** With `worktree: true`, each session runs in its own
 `git worktree add --detach … HEAD` under `~/.agent-shift/worktrees/<id>`, so several tickets can be
@@ -249,7 +252,7 @@ Every protocol line in both directions is written to `sessions/<id>/transcript.j
 | Component | What it can do | What keeps it in bounds |
 |---|---|---|
 | The bot token (`xoxb-…`) | Read and write in Slack as the bot, in the conversations it was invited to, within its scopes: agent-shift needs [these](internal/slack/scopes.go): history of channels, private channels, DMs and group DMs; `chat:write`; reactions; files; users; `team:read` | Stored in the macOS Keychain (a `0600` `credentials.json` only when the keychain is unavailable), never in `config.yaml`. Only the daemon, its Slack tools and `agent-shift ui` use it. `agent-shift doctor` reports missing scopes |
-| The engine CLI | Anything, with full permissions, in `workdir` or its worktree, and your browser through Claude in Chrome | The agent's prompt, and which repos and machine you point it at |
+| The engine CLI | Anything, with full permissions, in `workdir` or its worktree, and your browser through Claude in Chrome or the ChatGPT extension | The agent's prompt, and which repos and machine you point it at |
 | The `agentshift` MCP endpoint | Every Slack tool, bound to one session's thread | `127.0.0.1` on a random port, behind a random 192-bit token per session in the path |
 | The control endpoint (CLI ↔ daemon) | Status, session list, interrupt or stop a session, reload | `127.0.0.1`, behind a bearer token from `daemon.json`, compared in constant time |
 | The configuration UI (`agent-shift ui`) | Change the config and the Slack token, start and stop the daemon | `127.0.0.1`, only while the command runs, behind a random token in the link; other hosts and origins are refused |

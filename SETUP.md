@@ -98,7 +98,8 @@ Post a matching message and watch the thread.
 - **Progress** — agent-shift shows none in Slack; the agent shows what its prompt asks for (replies,
   reactions). `agent-shift sessions list` shows what is running.
 - **Permissions** — every session runs with full permissions (Claude `bypassPermissions`, Codex
-  `danger-full-access`), and Claude sessions can use your browser through Claude in Chrome.
+  `danger-full-access`), and sessions can use your browser (Claude in Chrome; the ChatGPT extension
+  for Codex).
 - **Idle** — after 30 minutes without activity the CLI process stops; the next thread message resumes
   the same conversation (`claude --resume` / Codex `thread/resume`).
 - **Restarts** — sessions survive daemon restarts; one that was mid-turn continues with the next

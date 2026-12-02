@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -154,6 +155,38 @@ func (s *session) initialize(ctx context.Context) error {
 	return s.rpc.notify("initialized", map[string]any{})
 }
 
+// chromeInstructions tells the agent how to reach Chrome through the ChatGPT extension, which
+// works in background tabs. Codex's usual way in (cua_repl) only works in the ChatGPT app's own
+// chats ("The browser access host is unavailable", openai/codex#57641); the Chrome plugin's
+// client in node_repl works here. Empty if the plugin isn't installed.
+func chromeInstructions() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	if d := os.Getenv("CODEX_HOME"); d != "" {
+		home = d
+	} else {
+		home = filepath.Join(home, ".codex")
+	}
+	client := filepath.Join(home, "plugins/cache/openai-bundled/chrome/latest/scripts/browser-client.mjs")
+	if _, err := os.Stat(client); err != nil {
+		return ""
+	}
+	return fmt.Sprintf(`
+# Chrome (agent-shift)
+
+Use the user's Chrome through its ChatGPT extension. It works in background tabs, out of the user's way. In the node_repl js tool:
+
+const { setupBrowserRuntime } = await import(%q);
+globalThis.agent ??= await setupBrowserRuntime();
+const browser = await agent.browsers.get("chrome");
+nodeRepl.write(await browser.documentation());
+
+Follow that documentation. cua_repl's browser functions don't work in this session. If the extension fails, use Chrome through Computer Use (cua.getApp) instead, and check what is already done on the page before you continue.
+`, client)
+}
+
 // openThread starts the session's thread, or resumes it.
 func (s *session) openThread(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -169,7 +202,7 @@ func (s *session) openThread(ctx context.Context) error {
 	// Nobody is at the keyboard to approve anything: no approvals, no sandbox.
 	params := map[string]any{
 		"cwd":                   s.spec.Workdir,
-		"developerInstructions": s.spec.Instructions,
+		"developerInstructions": s.spec.Instructions + chromeInstructions(),
 		"config":                cfg,
 		"serviceName":           app.Name,
 		"approvalPolicy":        "never",
